@@ -1,4 +1,5 @@
 #include "segment_quadrature.hpp"
+#include "cfd/macros.hpp"
 
 using namespace cfd;
 
@@ -54,28 +55,21 @@ std::shared_ptr<const Quadrature> cfd::quadrature_segment_gauss6() {
     return quad;
 }
 
-template<int P>
-std::shared_ptr<const Quadrature> cfd::quadrature_segment_gauss() {
-    if constexpr (P == 1) {
+std::shared_ptr<const Quadrature> cfd::quadrature_segment_gauss(int polynom_power) {
+    switch (polynom_power) {
+    case 1:
         return quadrature_segment_gauss1();
-    } else if constexpr (P == 2) {
+    case 2:
         return quadrature_segment_gauss2();
-    } else if constexpr (P == 3) {
+    case 3:
         return quadrature_segment_gauss3();
-    } else if constexpr (P == 4) {
+    case 4:
         return quadrature_segment_gauss4();
-    } else if constexpr (P == 5) {
+    case 5:
         return quadrature_segment_gauss5();
-    } else if constexpr (P == 6) {
+    case 6:
         return quadrature_segment_gauss6();
-    } else {
-        static_assert(false);
+    default:
+        _THROW_NOT_IMP_;
     }
 }
-
-template std::shared_ptr<const Quadrature> cfd::quadrature_segment_gauss<1>();
-template std::shared_ptr<const Quadrature> cfd::quadrature_segment_gauss<2>();
-template std::shared_ptr<const Quadrature> cfd::quadrature_segment_gauss<3>();
-template std::shared_ptr<const Quadrature> cfd::quadrature_segment_gauss<4>();
-template std::shared_ptr<const Quadrature> cfd::quadrature_segment_gauss<5>();
-template std::shared_ptr<const Quadrature> cfd::quadrature_segment_gauss<6>();

@@ -23,6 +23,23 @@ set(SRC
     fvm/fvm_extended_collocations.cpp
     fvm/fvm_gradient.cpp
     fvm/fvm_dfdn.cpp
+    numeric_integration/quadrature.cpp
+    numeric_integration/point_quadrature.cpp
+    numeric_integration/segment_quadrature.cpp
+    numeric_integration/square_quadrature.cpp
+    numeric_integration/triangle_quadrature.cpp
+    fem/fem_element.cpp
+    fem/fem_assembler.cpp
+    fem/fem_sorted_cell_info.cpp
+    fem/fem_boundary.cpp
+    fem/elem1d/segment_linear.cpp
+    fem/elem1d/segment_quadratic.cpp
+    fem/elem1d/segment_cubic.cpp
+    fem/elem2d/triangle_linear.cpp
+    fem/elem2d/quadrangle_linear.cpp
+    fem/elem2d/triangle_quadratic.cpp
+    fem/elem2d/triangle_cubic.cpp
+    fem/elem2d/quadrangle_quadratic.cpp
 )
 
 add_library(

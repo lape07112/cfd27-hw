@@ -2,40 +2,256 @@
 \subsubsection{Формулировка}
 Формулировка классического метода конечных элементов состоит из последовательного применения трёх методик:
 \begin{itemize}
-\item слабая (интегральная) постановка задачи с помощью метода взвешенных невязок,
-\item использование метода Бубнова--Галёркина для записи интегральных соотношений для коэффициентов СЛАУ,
+\item интегральная постановка задачи с помощью метода взвешенных невязок,
+\item использование метода Бубнова--Галёркина для выбора системы весовых функций,
 \item построение базисных функций с локальным носителем на основе конечноэлементной сетки.
 \end{itemize}
 \subsubsubsection{Метод взвешенных невязок}
-TODO
+Рассмотрим общее дифференциальное уравнение
+\begin{equation}
+\label{eq:fem_lu}
+L u = f,
+\end{equation}
+где $L$ -- это некоторый дифференциальный оператор.
+Будет искать решение в пространстве пробных функций 
+\begin{equation*}
+u(\vec x) = \sum_{i=0}^{N-1} u_i \phi_i(\vec x).
+\end{equation*}
+Линейно независимые функции $\phi_i$ будем называть базисными функциями, а $u_i$ -- вектором неизвестных значений.
+Подставив это разложение в исходное уравнение \cref{eq:fem_lu} получим выражение для невязки
+\begin{equation*}
+R(\vec x) = L u(\vec x) - f(\vec x) = \sum_i u_i L \phi_i(\vec x) - f(\vec x).
+\end{equation*}
+Далее введём ещё одно множество из $N$ (по количеству неизвестных значений $u_i$) линейно независимых функций $w_i$, которые
+назовём весовыми функциями. И потребуем ортогональности невязки к этому множеству:
+\begin{equation*}
+\int_\Omega R(\vec x) w_i(\vec x) d\vec x = 0.
+\end{equation*}
+Здесь $\Omega$ -- это область, в которой задано уравнение \cref{eq:fem_lu}.
+Очевидно, что это требование консистентно (согласовано), то есть исполняется тождественно при подстановке точного решения в качестве численного ($R=0$).
+Тогда можно записать систему из $N$ линейных уравнений для определения неизвестных $u_i$ в виде
+\begin{equation*}
+\sum_{j=0}^{N-1} u_j \int_\Omega \left(L \phi_j(\vec x) \right) w_i(\vec x) \, d\vec x = \int_\Omega f(\vec x) w_i(\vec x) \, d\vec x, \qquad i = \overline{0, N-1}.
+\end{equation*}
+В матричной форме это выражение можно записать как
+\begin{equation}
+\label{eq:fem_mwr}
+\mat A u = \mat b, \qquad
+a_{ij} = \int_\Omega \left(L \phi_j(\vec x) \right) w_i(\vec x) \, d\vec x, \quad 
+b_i = \int_\Omega f(\vec x) w_i(\vec x) \, d\vec x
+\end{equation}
+
 \subsubsubsection{Метод Бубнова--Галёркина}
-TODO
-\paragraph{Пример с применением степенных базисных функций}
-TODO
+Для конкретизации численного метода \cref{eq:fem_mwr} 
+требуется конкретно указать способ выбора базиса $\phi_i$ и весовых функций $w_i$.
+Идея Бубнова--Галёркина заключается в единообразном выборе этих множеств:
+\begin{equation}
+\label{eq:fvm_bubnov_galerkin}
+w_i(\vec x) = \phi_i(\vec x), \qquad i=\overline{0, N-1}.
+\end{equation}
+
+\paragraph{Пример с применением степенных базисных функций. Экспонента}
+В качестве иллюстрации метода Бубнова--Галёркина Рассмотрим уравнение первого порядка вида
+\begin{equation}
+\label{eq:fem_exp_example}
+\dfr{u}{x} - u = 0, \quad x\in[0, 1], \quad u(0) = 1.
+\end{equation}
+Точным решением этой задачи является экспонента: $u(x) = \exp(x)$.
+
+Выберем простой мономиальный базис. 
+Согласно методу Бубнова--Галёркина высовые функции будут равны базисным:
+$$\phi_i(x) = w_i(x) = x^{i}.$$
+Выбранный базис не противоречит граничному условию:
+\begin{equation*}
+u(0) = \sum_j u_j 0^j = 1 \hence u_0 = 1.
+\end{equation*}
+Подставим это выражение в СЛАУ \cref{eq:fem_mwr}:
+\begin{align*}
+&a_{ij} = \int_0^1 \left(\dfr{x^j}{x} - x^j\right) x^i \, dx 
+= \int_0^1 x^i\left(j x^{j-1} - x^j\right) \, dx
+= \frac{j}{i+j} - \frac{1}{i + j + 1}, \\
+&b_i = 0.
+\end{align*}
+Дополняя СЛАУ граничным условием $u_0 = 1$ получим коэффициенты
+\begin{equation*}
+A =
+\left(
+\begin{array}{llllllll}
+  1          & 0          & 0          & 0          & 0          & 0          &\\
+ -0.5        & 0.16666667 & 0.41666667 & 0.55       & 0.63333333 & 0.69047619 &\\
+ -0.33333333 & 0.08333333 & 0.3        & 0.43333333 & 0.52380952 & 0.58928571 &\dots\\
+ -0.25       & 0.05       & 0.23333333 & 0.35714286 & 0.44642857 & 0.51388889 &\\
+ -0.2        & 0.03333333 & 0.19047619 & 0.30357143 & 0.38888889 & 0.45555556 &\\
+ -0.16666667 & 0.02380952 & 0.16071429 & 0.26388889 & 0.34444444 & 0.40909091 &\\
+ &&&\dots&&
+\end{array}
+\right) \,
+b =
+\left(
+\begin{array}{l}
+1\\
+0\\
+0\\
+0\\
+0\\
+0\\
+\dots\\
+\end{array}
+\right)
+\end{equation*}
+Решения этой системы для $N=2,3,4$,
+а также нормы среднеквадратичного отклонения точного решения от численного
+представлены на рис.~\ref{fig:fem_exp_example}.
+Видно, что ошибка монотонно уменьшается до $N=10$, а дальше выходит на полку из-за погрешностей вычислений в
+числах двойной точности.
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.8\linewidth]{fem_exp_example.pdf}
+\caption{Сравнение точного и численного решений задачи \cref{eq:fem_exp_example}:
+слева -- графики решений, справа -- сходимость среднеквадратичной нормы отклонения точного решения от численного}
+\label{fig:fem_exp_example}
+\end{figure}
+
+\paragraph{Пример с применением степенных базисных функций. Синус}
+Теперь рассмотрим применение глобального мономиального базиса применительно к решению другой задачи
+\begin{equation}
+\label{eq:fem_sin_example}
+\dfr{u}{x} = 2\pi k \cos(2\pi k x), \quad x\in[0, 1], \quad u(0) = 0
+\end{equation}
+с точным решением $u=\sin(2\pi k x)$. Эта функция, в отличии от рассмотренной ранее,
+немонотонна на единичном отрезке для $k>1/4$. Численное решение и сходимость для разных $k$ представлена на рис.~\ref{fig:fem_sin_example}.
+Видно, что для монотонного участка $k\leq 1/4$ поведение ошибки совпадает
+со случаем экспоненциальной функции, рассмотренным ранее. Наблюдается
+монотонное падение $||e||$ вплоть до предела, обусловленного
+ограничениями арифметики чисел двойной точности.
+Далее при $k>1/4$ сходимость приобретает пилообразную форму.
+Минимальная ошибка достигается в районе $N\approx 10$.
+При этом само значение минимальной ошибки растёт с ростом $k$.
+Действительно, чем больше периодов умещается в расчётную область, тем
+большее разрешение требуется для адекватной интерполяции функции.
+Однако расчёты с большим $N$ невозможны из-за арифметических погрешностей.
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.9\linewidth]{fem_sin_example.pdf}
+\caption{Сравнение точного и численного решений задачи \cref{eq:fem_sin_example}:
+слева -- графики решений для $k=3$, справа -- сходимость среднеквадратичной нормы отклонения точного решения от численного для разных $k$}
+\label{fig:fem_sin_example}
+\end{figure}
+
+Математически невозможность расчётов с выбранной арифметикой можно показать
+анализируя число обусловленности $\rm cond$ матрицы левой части (см. таблицу~\ref{tab:fem_cond_sin_example}).
+Это число определяется с использованием некоторой (чаще $||\cdot||_2$) нормы как
+\begin{equation*}
+{\rm cond}(\mat A) = ||A||\cdot||A^{-1}||
+\end{equation*}
+и характеризует чувствительность решения СЛАУ к возмущениям.
+Относительную ошибку решения СЛАУ $\tilde{\vec u}$ при наличии возмущения $\eps$ можно оценить как
+\begin{equation*}
+\frac{||\tilde{\vec u} - \vec u||}{||\vec u||} \lesssim {\rm cond}(\mat A)\cdot \eps.
+\end{equation*}
+В случае использования точного метода решения СЛАУ погрешность $\eps$ -- это
+ошибка в представлении числа в выбранной арифметике. Для чисел двойной точности можно считать $\eps\approx10^{-16}$.
+Тогда, например, для ${\rm cond} \approx 10^{12}$ полученное численное решение имеет только 4 значимых знака.
+А для ${\rm cond} > 10^{16}$ оно уже целиком состоит из шума.
+
+В выбранной задаче это число растёт как $\sim e^{3.5 N}$ и уже к $N=10$ достигает обозначенного предела в 4 значимых знака.
+А при $N > 12$ шум от арифметической погрешности начинает преобладать и ошибка растёт.
+Таким образом, свойства матрицы левой части, полученной методом Галёркина с глобальным мономиальным базисом,
+не позволяют получать немонотонные решения.
+
+\begin{table}[h]
+\centering
+\caption{Сходимость и обусловленность матрицы матода Галёркина с глобальным мономиальным базисом. Задача \cref{eq:fem_sin_example} при $k=1$}
+\label{tab:fem_cond_sin_example}
+\begin{tabular}{c c c c}
+\hline
+\(N\) & $||e||_2$ &\(\mathrm{cond}(A)\) & \(\mathrm{cond}(N)/\mathrm{cond}(N-1)\) \\
+\hline
+2  & $7.07\cdot10^{-1}$ & \(2.00\cdot10^{0}\)  & ---  \\
+4  & $1.01\cdot10^{-1}$ & \(1.15\cdot10^{3}\)  & 30.4 \\
+6  & $6.45\cdot10^{-3}$ & \(1.10\cdot10^{6}\)  & 31.1 \\
+8  & $2.32\cdot10^{-4}$ & \(1.10\cdot10^{9}\)  & 31.8 \\
+10 & $5.39\cdot10^{-6}$ & \(1.14\cdot10^{12}\) & 32.3 \\
+12 & $8.88\cdot10^{-8}$ & \(1.20\cdot10^{15}\) & 32.4 \\
+14 & $1.51\cdot10^{-6}$ & \(\sim 1.25\cdot10^{18}\) & \\
+\hline
+\end{tabular}
+\end{table}
+
 \subsubsubsection{Конечноэлементные базисные функции}
 TODO
+\paragraph{Пример с применением линейных конечноэлементных базисных функций. Синус}
+Рассмотрим 
+применение линейного конечноэлементного базиса при решении
+задачу \cref{eq:fem_sin_example}, которую ранее рассматривали на мономиальном базисе.
+
+Графики численного решения и сеточной сходимости представлены на рис.~\ref{fig:fem_sin_fem_example}.
+Видно, что при любом $k$ численное решение монотонно сходится к точному со вторым порядком,
+то есть $||e|| \approx C h^2$.
+В сравнении с результатом применения мономиального базиса здесь
+не наблюдается роста погрешности при достижении некоторого разбиения.
+Это связано с иным характером поведения числа обусловленности алгебраической задачи,
+которе в этом случае ведёт себя пропорционально разбиению: ${\rm cond} \approx 1.5 \cdot N$ (см. таблицу~\ref{tab:fem_cond_sin_fem_example})
+и не успевает превысить предельное значение.
+Так для достижения погрешности порядка $10^{-7}$ в случае применения мономиального базиса
+требовалось выбирать $N=12$, которое давало ${\rm cond} \sim 10^{15}$ (на грани вычислительных возможностей арифметики двойной точности),
+а использование линейного конечноэлементного базиса -- $N=2000$ c ${\rm cond} \sim 10^3$ (вычисления в двойной точности почти без потерь).
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.9\linewidth]{fem_sin_fem_example.pdf}
+\caption{Сравнение точного и численного решений задачи \cref{eq:fem_sin_example}:
+слева -- графики решений для $k=3$, справа -- сходимость среднеквадратичной нормы отклонения точного решения от численного для разных $k$}
+\label{fig:fem_sin_fem_example}
+\end{figure}
+
+\begin{table}[h]
+\centering
+\caption{Сходимость и обусловленность МКЭ матрицы. Задача \cref{eq:fem_sin_example} при $k=1$}
+\label{tab:fem_cond_sin_fem_example}
+\begin{tabular}{c c c c}
+\hline
+\(N\) & \(\|e\|_{2}\) & \(\mathrm{cond}(A)\) & \(\mathrm{cond}(A)/N\) \\
+\hline
+10   & \(1.09\cdot10^{-2}\) & \(1.58\cdot10^{1}\) & 1.58 \\
+20   & \(2.67\cdot10^{-3}\) & \(3.05\cdot10^{1}\) & 1.53 \\
+50   & \(3.89\cdot10^{-4}\) & \(7.46\cdot10^{1}\) & 1.49 \\
+100  & \(1.13\cdot10^{-4}\) & \(1.48\cdot10^{2}\) & 1.48 \\
+200  & \(2.92\cdot10^{-5}\) & \(2.95\cdot10^{2}\) & 1.48 \\
+500  & \(4.62\cdot10^{-6}\) & \(7.36\cdot10^{2}\) & 1.47 \\
+1000 & \(1.20\cdot10^{-6}\) & \(1.47\cdot10^{3}\) & 1.47 \\
+2000 & \(2.64\cdot10^{-7}\) & \(2.94\cdot10^{3}\) & 1.47 \\
+5000 & \(3.93\cdot10^{-8}\) & \(7.35\cdot10^{3}\) & 1.47 \\
+10000& \(1.03\cdot10^{-8}\) & \(1.47\cdot10^{4}\) & 1.47 \\
+\hline
+\end{tabular}
+\end{table}
+
 \subsubsection{Вывод СЛАУ для аппроксимации уравнения Пуассона}
 \paragraph{Метод взвешенных невязок}
 Исходное уравнение \cref{eq:poissonnd}
-домножим на пробную функцию $q$ и проинтегрируем по
+домножим на весовую функцию $w$ и проинтегрируем по
 области решения
 \begin{equation*}
--\arint{\nabla^2 u \, q}{\Omega}{\vec x} = \arint{f \, q}{\Omega}{\vec x}.
+-\arint{\nabla^2 u \, w}{\Omega}{\vec x} = \arint{f \, w}{\Omega}{\vec x}.
 \end{equation*}
-Чтобы сравнять порядок производной перед искомой функций $u$ и пробной
-функцией $q$ применим формулу интегрирования по частям \cref{eq:partint_laplace_fg}:
+Чтобы сравнять порядок производной перед искомой функций $u$ и весовой
+функцией $w$ применим формулу интегрирования по частям \cref{eq:partint_laplace_fg}:
 \begin{equation*}
--\arint{\dfr{u}{n}\, q}{\partial\Omega}{s} + \arint{\nabla u \cdot \nabla q}{\Omega}{\vec x} = \arint{f \, q}{\Omega}{\vec x}.
+-\arint{\dfr{u}{n}\, w}{\partial\Omega}{s} + \arint{\nabla u \cdot \nabla w}{\Omega}{\vec x} = \arint{f \, w}{\Omega}{\vec x}.
 \end{equation*}
 Полученное выражение -- есть окончательная слабая постановка задачи.
 \paragraph{Метод Бубнова--Галёркина}
-В качестве пробной функции $q$ будем испльзовать набор базисных функций $\phi_i$, $i\in\overline{0, N-1}$.
+В качестве весовой функции $w$ будем испльзовать набор базисных функций $\phi_i$, $i\in\overline{0, N-1}$.
 По этому же базису разложим входящие в постановку скалярные функции $u$ и $f$.
 Получим систему из $N$ линейных уравнений
-\begin{equation*}
+\begin{equation}
+\label{eq:fem_integral_slae}
 -\arint{\dfr{u}{n}\, \phi_i}{\partial\Omega}{s} +
 \sum_{j=0}^{N-1}\left(\arint{\nabla \phi_j \cdot \nabla \phi_i}{\Omega}{\vec x}\right) u_j = \sum_{j=0}^{N-1}\left(\arint{\phi_j \, \phi_i}{\Omega}{\vec x}\right) f_j.
-\end{equation*}
+\end{equation}
 Первый из интегралов будет не равным нулю только для строк $i$, соответсвтующих
 граничным узлам (базисам). Во всех остальных базисная функция 
 согласно свойству согласованности будет равна нулю.
@@ -47,9 +263,9 @@ TODO
 где элементы матрицы масс $\mat M$ и матрицы жёсткости $\mat S$ будут равны
 \begin{align}
 \label{eq:fem_mass_mat}
-&M_{ij} = \arint{\phi_j \phi_i}{\Omega}{\vec x},\\
+&m_{ij} = \arint{\phi_j \phi_i}{\Omega}{\vec x},\\
 \label{eq:fem_stiff_mat}
-&S_{ij} = \arint{\nabla \phi_j \cdot \nabla \phi_i}{\Omega}{\vec x}.
+&s_{ij} = \arint{\nabla \phi_j \cdot \nabla \phi_i}{\Omega}{\vec x}.
 \end{align}
 
 Отдельно рассмотрим вычисление интеграла от некоторой функции $g$ в 
@@ -60,8 +276,46 @@ TODO
 где элементы ветора нагрузок $\mat V$ будут равны
 \begin{equation}
 \label{eq:fem_load_vec}
-V_{i} = \arint{\phi_i}{\Omega}{\vec x}.
+v_{i} = \arint{\phi_i}{\Omega}{\vec x}.
 \end{equation}
+
+\subsubsubsection{Учёт граничных условий}
+Учёт граничных условий осуществляется
+с помощью вычисления первого интеграла из выражения
+\cref{eq:fem_integral_slae}
+Этот интеграл не равен нулю только для строк матрицы
+$i$, которые соответствуют граничным узлам $\vec x_i$.
+
+В случае использования условий первого рода,
+выражение 
+\cref{eq:fem_integral_slae} для граничных $i$
+заменяется на соответствующее граничное выражение:
+$u_i = u^\Gamma$.
+Поэтому при рассмотрении задач с условиями только первого рода,
+этот интеграл считать не нужно.
+
+Далее рассмотрим использование условий третьего рода вида \cref{eq:poissonnd_bc3} (условия второго рода
+сводятся к нему при $\alpha=0$).
+Подставим условие в интеграл, разложив неизвестную функцию $u$ по базису:
+
+\begin{equation*}
+-\arint{\dfr{u}{n}\, \phi_i}{\partial\Omega}{s} = \arint{\left(\alpha({\vec x}) u + \beta(\vec x)\right)\, \phi_i}{\partial\Omega}{s} =
+\sum_{j=0}^{N-1} u_j \arint{\alpha(\vec x) \, \phi_j \, \phi_i}{\partial\Omega}{s}.
++ \arint{\beta(\vec x) \, \phi_i}{\partial\Omega}{s}.
+\end{equation*}
+
+Таким образом в итоговую СЛАУ добавится ещё два слагаемых:
+матрица $\mat B$ с элементами:
+\begin{equation}
+\label{eq:fem_boundary_integral_b}
+b_{ij} = \arint{\alpha(\vec x) \, \phi_j \, \phi_i}{\partial\Omega}{s}
+\end{equation}
+пойдёт в левую часть системы, а вектор-столбец $q$ с элементами
+\begin{equation}
+\label{eq:fem_boundary_integral_q}
+q_i = \arint{\beta(\vec x) \, \phi_i}{\partial\Omega}{s}
+\end{equation}
+-- в правую.
 
 \subsubsubsection{Одномерный пример}
 TODO
@@ -72,32 +326,56 @@ TODO
 При вследствии свойства локальности конечноэелементных базисов
 в сумме можно оставить лишь элементы, инцидентные базису $i$:
 \begin{equation*}
-V_{i} = \arint{\phi_i}{\Omega}{\vec x} = \sum_{m \in \rm J^i} \arint{\phi^{(m)}_i}{E_m}{\vec x}.
+v_{i} = \arint{\phi_i}{\Omega}{\vec x} = \sum_{m \in \rm J^i} \arint{\phi_i}{E_m}{\vec x}.
 \end{equation*}
 Определим элементный вектор нагрузок $V^{(m)}$ 
 как 
 \begin{equation}
 \label{eq:fem_elem_load_vector}
-V^{(m)}_j = \arint{\phi^{(m)}_{g(j)}}{E_m}{\vec x}.
+v^{(m)}_a = \arint{\phi_{g(a)}}{E_m}{\vec x}.
 \end{equation}
 Его размерность равна количеству степеней свободы элемента $N^{(m)}$.
-Здесь запись $g(j)$ -- это перевод локального внутриэлементного индекса $j\in\overline{0, N^{(m)}-1}$
+Здесь запись $g(a)$ -- это перевод локального внутриэлементного индекса $a\in\overline{0, N^{(m)}-1}$
 в глобальный индекс $i\in\overline{0, N}$.
+Тогда можно записать
+\begin{equation*}
+v_{i} = \sum_m v^{(m)}_{l(i)},
+\end{equation*}
+где $l(i)$ -- перевод глобального индекса $i$ в локальный индекс $a$ внутри рассматриваемого элемента.
+
+Аналогично можно вычислить граничный интеграл \cref{eq:fem_boundary_integral_q}, разложив
+общую границу области $\partial\Omega$ по кусочкам границы $\gamma_m$, лежащим в одном элементе:
+\begin{equation*}
+q_i = \sum_m \arint{\beta(\vec x) \, \phi_i}{\gamma_m}{s} = \sum_m q^{(m)}_{l(i)},
+\end{equation*}
+с элементным граничным вектором
+\begin{equation}
+\label{eq:fem_elem_q_vector}
+q^{(m)}_a = \arint{\beta(\vec x) \, \phi_{g(a)}}{\gamma_m}{s}.
+\end{equation}
+
+
 \subsubsubsection{Элементные матрицы}
 Аналогично можно расписать интегралы из \cref{eq:fem_mass_mat,eq:fem_stiff_mat}
 через элементные интегралы. В частности для матрицы масс получим
 \begin{equation*}
-M_{ij} = \arint{\phi_i \phi_j}{\Omega}{\vec x} = \sum_{m \in \rm J^i} \arint{\phi^{(m)}_i \, \phi^{(m)}_j}{E_m}{\vec x}.
+m_{ij} = \arint{\phi_i \phi_j}{\Omega}{\vec x} = \sum_{m \in \rm J^i} \arint{\phi_i \, \phi_j}{E_m}{\vec x}
+= \sum_m m^{(m)}_{l(i),l(j)},
 \end{equation*}
 а выражение для локальной матрицы масс размерности $N^{(m)}\times N^{(m)}$ примет вид
 \begin{equation}
 \label{eq:fem_elem_mass_matrix}
-M^{(m)}_{kl} = \arint{\phi^{(m)}_{g(k)} \, \phi^{(m)}_{g(l)}}{E_m}{\vec x}.
+m^{(m)}_{ab} = \arint{\phi_{g(a)} \, \phi_{g(b)}}{E_m}{\vec x}.
 \end{equation}
 По аналогии элементная матрица жёсткости запишется как
 \begin{equation}
 \label{eq:fem_elem_stiff_matrix}
-S^{(m)}_{kl} = \arint{\nabla \phi^{(m)}_{g(k)} \cdot \nabla \phi^{(m)}_{g(l)}}{E_m}{\vec x}.
+s^{(m)}_{ab} = \arint{\nabla \phi_{g(a)} \cdot \nabla \phi_{g(b)}}{E_m}{\vec x}.
+\end{equation}
+а граничная матрица из \cref{eq:fem_boundary_integral_b}:
+\begin{equation}
+\label{eq:fem_elem_b_matrix}
+b^{(m)}_{ab} = \arint{\alpha(\vec x) \, \phi_{g(a)} \, \phi_{g(b)}}{\gamma_m}{s}
 \end{equation}
 
 \subsubsubsection{Алгоритм сборки}
@@ -111,13 +389,13 @@ S^{(m)}_{kl} = \arint{\nabla \phi^{(m)}_{g(k)} \cdot \nabla \phi^{(m)}_{g(l)}}{E
 \begin{equation}
 \label{eq:fem_vector_assemble}
 \begin{array}{ll}
-V_i = 0                                                      & \textrm{-- инициализируем глобальный вектор нулями}\\
-\textbf{for } m = \overline{0, N-1}                          & \textrm{-- цикл по конечным элементам}\\
-\qquad N^m = dof(m)                                                   & \textrm{-- количество степеней свободы у элемента}\\ 
+V_i = 0                                                   & \textrm{-- инициализируем глобальный вектор нулями}\\
+\textbf{for } m = \overline{0, N-1}                       & \textrm{-- цикл по конечным элементам}\\
+\qquad N^m = dof(m)                                       & \textrm{-- количество степеней свободы у элемента}\\ 
 \qquad \textbf{for } i = \overline{0, N^m-1}              & \textrm{-- цикл по базисам внутри элемента}\\
-\qquad \qquad g = glob(m, i)                                & \textrm{-- глобальный индекс локального базиса}\\
-\qquad \qquad V_{g} \pluseq  V^{m}_i                              & \\
-\qquad \textbf{endfor}                                       & \\
+\qquad \qquad g = glob(m, i)                              & \textrm{-- глобальный индекс локального базиса}\\
+\qquad \qquad V_{g} \pluseq  V^{m}_i                      & \\
+\qquad \textbf{endfor}                                    & \\
 \textbf{endfor}
 \end{array}
 \end{equation}
@@ -125,59 +403,109 @@ V_i = 0                                                      & \textrm{-- ини
 \begin{equation}
 \label{eq:fem_matrix_assemble}
 \begin{array}{ll}
-M_{ij} = 0                                                      & \textrm{-- инициализируем глобальную матрицу нулями}\\
-\textbf{for } m = \overline{0, N-1}                          & \textrm{-- цикл по конечным элементам}\\
-\qquad N^m = dof(m)                                                   & \textrm{-- количество степеней свободы у элемента}\\ 
+M_{ij} = 0                                                & \textrm{-- инициализируем глобальную матрицу нулями}\\
+\textbf{for } m = \overline{0, N-1}                       & \textrm{-- цикл по конечным элементам}\\
+\qquad N^m = dof(m)                                       & \textrm{-- количество степеней свободы у элемента}\\ 
 \qquad \textbf{for } i = \overline{0, N^m-1}              & \textrm{-- цикл по базисам внутри элемента}\\
-\qquad \qquad \textbf{for } j = \overline{0, N^m-1}              & \textrm{-- цикл по базисам внутри элемента}\\
-\qquad \qquad \qquad g = glob(m, i)                                & \textrm{-- глобальный индекс локального базиса}\\
-\qquad \qquad \qquad h = glob(m, j)                               & \\
-\qquad \qquad \qquad M_{gh} \pluseq  M^{m}_{ij}                              & \\
-\qquad \qquad \textbf{endfor}                                       & \\
-\qquad \textbf{endfor}                                       & \\
+\qquad \qquad \textbf{for } j = \overline{0, N^m-1}       & \textrm{-- цикл по базисам внутри элемента}\\
+\qquad \qquad \qquad g = glob(m, i)                       & \textrm{-- глобальный индекс локального базиса}\\
+\qquad \qquad \qquad h = glob(m, j)                       & \\
+\qquad \qquad \qquad M_{gh} \pluseq  M^{m}_{ij}           & \\
+\qquad \qquad \textbf{endfor}                             & \\
+\qquad \textbf{endfor}                                    & \\
 \textbf{endfor}
 \end{array}
 \end{equation}
 \subsubsection{Вычисление элементных интегралов в модельном пространстве}
-Будем вычислять элементные интегралы \cref{eq:fem_elem_mass_matrix,eq:fem_elem_stiff_matrix,eq:fem_elem_load_vector}
+Будем вычислять объёмные элементные интегралы \cref{eq:fem_elem_mass_matrix,eq:fem_elem_stiff_matrix,eq:fem_elem_load_vector}
 в модельном пространстве $\vec \xi$.
-Для этого введём преобразование координат $\vec x \rightarrow \vec \xi$ согласно п.\ref{sec:coo_transform}.
+Для этого введём преобразование координат $\vec \xi \rightarrow \vec x$ согласно п.\ref{sec:coo_transform}.
 Интеграл для определения локальной матрицы масс \cref{eq:fem_elem_mass_matrix} 
 в модельных координатах распишется согласно формуле \cref{eq:dxideta_integral}
 \begin{equation}
 \label{eq:fem_mass_matrix_xi}
-M^{(m)}_{ij} = \arint{\N^{(m)}_i \N^{(m)}_j|J^{(m)}|}{\tilde E_m}{\vec \xi}
+m^{(m)}_{ij} = \arint{\N_a \N_b|J^{(m)}|}{\tilde E_m}{\vec \xi}
 \end{equation}
 Здесь $\tilde E_m$ -- параметрический образ конечного элемента $E^k$,
 $|J^{(m)}(\vec \xi)|$ - Якобиан преобразования для $m$-ого элемента,
-$\N^{(m)}_i(\vec \xi)$ -- функция формы, или часть базисной фукнции, заданная в $m$-ом элементе в модельных координатах.
+$\N_a(\vec \xi)$ -- функция формы, или часть базисной фукнции, заданная в $m$-ом элементе в модельных координатах.
 То есть
 \begin{equation*}
-\N_i^{(m)}(\vec \xi) = \phi_{g(i)}^{(m)}(\vec x(\vec \xi)).
+\N_a(\vec \xi) = \phi_{g(a)}(\vec x(\vec \xi)).
 \end{equation*}
 Локальный вектор нагрузок записывается из соотношения \cref{eq:fem_elem_load_vector}:
 \begin{equation}
 \label{eq:fem_load_vector_xi}
-V^{(m)}_{i} = \arint{\N^{(m)}_i |J^{(m)}|}{\tilde E_m}{\vec \xi}
+v^{(m)}_{a} = \arint{\N_a |J^{(m)}|}{\tilde E_m}{\vec \xi}
 \end{equation}
 Локальная матрица жёсткости из \cref{eq:fem_elem_stiff_matrix}:
 \begin{equation}
 \label{eq:fem_stiff_matrix_xi}
-S^{(m)}_{ij} = \arint{\nabla_{\vec x} \N^{(m)}_i \cdot \nabla_{\vec x} \N^{(m)}_j |J^{(m)}|}{\tilde E_m}{\vec \xi}
+s^{(m)}_{ab} = \arint{\nabla_{\vec x} \N_a \cdot \nabla_{\vec x} \N_b |J^{(m)}|}{\tilde E_m}{\vec \xi}
 \end{equation}
-Здесь $\nabla_{\vec x} \N^{m}_i$ -- градиент shape-функции (заданного в модельном пространстве) по физическим координатам.
+Здесь $\nabla_{\vec x} \N_a$ -- градиент shape-функции по физическим координатам.
 Для его вычисления следует воспользоваться формулами \cref{eq:vec_grad_dx}
 
-%\subsubsubsection{Треугольный элемент. Линейный двумерный базис}
-%Матрица масс (из \cref{eq:mass_matrix}):
-%\begin{equation}
-%\label{eq:mass_matrix_lintri}
-%M^E_{ij} = \int\limits_0^1 \int\limits_0^{1-\xi} \phi_i(\xi, \eta) \phi_j(\xi, \eta) |J| \, d\eta d\xi =
-%\frac{|J|}{24}\left(
-%\begin{array}{ccc}
-%2 & 1 & 1 \\
-%1 & 2 & 1 \\
-%1 & 1 & 2
-%\end{array}
-%\right)
-%\end{equation}
+Аналогично рассмотрим граничные интегралы \cref{eq:fem_elem_q_vector,eq:fem_elem_b_matrix}.
+Введём модельное пространство $\vec \tau$ для участка границы. Геометрическая
+размерность этого пространства будет на единицу меньше, чем размерность физического ($\vec x$)
+и модельного пространства $\vec \xi$.
+В этом модельном пространве необходимые элементные интегралы запишутся в виде
+
+\begin{equation}
+\label{eq:fem_elem_q_vector}
+q^{(m)}_a = \arint{\beta(\vec x) \, \N_a |J^{(m)} J_\tau|} {\tilde \gamma_m}{\vec \tau}.
+\end{equation}
+
+\begin{equation}
+\label{eq:fem_elem_b_matrix}
+b^{(m)}_{ab} = \arint{\alpha(\vec x) \, \N_{a} \, \N_{b} |J^{(m)} J_\tau| }{\tilde \gamma_m}{\vec \tau}
+\end{equation}
+
+Здесь $J^{(m)}$ по прежнему матрица якоби преобразования $\vec \xi \rightarrow \vec x$,
+a $J_\tau$ -- вектор проебразования $\vec \xi \rightarrow \vec \tau$ с понижением размерности.
+Для трёхмерной задачи такое преобразование задаётся тремя координатными функциями
+$\xi(\tau, \sigma)$, $\eta(\tau, \sigma)$, $\zeta(\tau, \sigma)$,
+а соответсвующий вектор вычисляется как векторное произведение
+\begin{equation*}
+J_\tau = 
+\left(
+\begin{array}{c}
+    \ddfr{\xi}{\tau} \\ [10pt]
+    \ddfr{\eta}{\tau} \\ [10pt]
+    \ddfr{\zeta}{\tau} \\ [10pt]
+\end{array}
+\right)
+\times
+\left(
+\begin{array}{c}
+    \ddfr{\xi}{\sigma} \\ [10pt]
+    \ddfr{\eta}{\sigma} \\ [10pt]
+    \ddfr{\zeta}{\sigma} \\ [10pt]
+\end{array}
+\right)
+\end{equation*}
+
+Для двумерных задач модельное пространство граничных элементов одномерно и задаётся двумя координатными функциями
+$\xi(\tau)$, $\eta(\tau)$.
+А вектор проебразования принимает вид
+\begin{equation*}
+J_\tau = 
+\left(
+\begin{array}{c}
+    \ddfr{\xi}{\tau} \\ [10pt]
+    \ddfr{\eta}{\tau} \\ [10pt]
+\end{array}
+\right)
+\end{equation*}
+
+Следует отметить, что поскольку модельный элемент как правило
+имеет простые прямолинейные границы, то преобразование $\vec \tau \rightarrow \vec \xi$
+является линейным, тогда вектор $J_\tau$ постоянен (не зависит от точки приложения).
+
+Все интегралы в модельном пространстве вычисляются численно с помощью
+квадтратурных формул. В общих лагранжевых подходах
+как правило используют квадратурные веса Гаусса, точные для полиномов заданной степени.
+
+\subsubsection{Лагранжевы конечные элементы высоких порядков}
+\subsubsection{Эрмитовы конечные элементы}

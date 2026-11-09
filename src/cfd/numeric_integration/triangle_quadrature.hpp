@@ -13,8 +13,7 @@ std::shared_ptr<const Quadrature> quadrature_triangle_gauss4();
 std::shared_ptr<const Quadrature> quadrature_triangle_gauss5();
 std::shared_ptr<const Quadrature> quadrature_triangle_gauss6();
 
-template<int P>
-std::shared_ptr<const Quadrature> quadrature_triangle_gauss();
+std::shared_ptr<const Quadrature> quadrature_triangle_gauss(int polynom_power);
 
 } // namespace cfd
 #endif

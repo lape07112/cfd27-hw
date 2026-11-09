@@ -7,7 +7,6 @@ set(CMAKE_CXX_STANDARD 23)
 include(FetchContent)
 
 add_compile_options(
-    # $<$<CONFIG:Release>:-Werror> $<$<CONFIG:Debug>:-Wno-error> $<$<CONFIG:RelWithDebInfo>:-Werror>
     -Werror
     -Wall
     -Wextra
