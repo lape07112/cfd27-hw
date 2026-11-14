@@ -180,8 +180,38 @@ b =
 \end{tabular}
 \end{table}
 
-\subsubsubsection{Конечноэлементные базисные функции}
-TODO
+\subsubsubsection{Конечноэлементные базисные функции. Линейные Лагранжевы элементы}
+В методе конечных элементов базисные функции имеют локальный характер (то есть не равны
+нулю только в небольшой части расчётной области).
+Для их построения расчётную область покрывают расчётной сеткой.
+Базисная функция собирается из кусков аналитических функций, заданных в одной ячейке. 
+Таким образом, как правило, конкретная базисная функция определена только
+в небольшом наборе инцидентных друг другу элементов, а во всей остальной области равна нулю.
+
+Метод Лагранжевых базисных функций предполагает, что каждая такая функция
+связана с некоторым узлом расчётной сетки, в которой она равна единице,
+а во всех остальных узлах она равна нулю:
+\begin{equation*}
+\phi_i(\vec x) = \begin{cases}
+1,  &\quad \vec x = \vec x_i \\
+0,  &\quad \vec x = \vec x_{j\neq i}
+\end{cases}
+\end{equation*}
+Простейшим примером такого подхода являются линейные (пирамидальные) базинсные функции.
+В этом случае в качестве узлов $\vec x_i$ выбираются узлы расчётной сетки,
+а функция $\phi_i$ компануется из линейных на элементе зависимостей. Примеры
+для одномерной и двумерной геометрий приведены на рис.~\ref{fig:fem_pyramid}.
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.9\linewidth]{fem_pyramid.pdf}
+\caption{Пирамидальные базисные функции для одномерного (слева) и двумерного (справа) пространств}
+\label{fig:fem_pyramid}
+\end{figure}
+
+
+
+
 \paragraph{Пример с применением линейных конечноэлементных базисных функций. Синус}
 Рассмотрим 
 применение линейного конечноэлементного базиса при решении
@@ -375,7 +405,7 @@ s^{(m)}_{ab} = \arint{\nabla \phi_{g(a)} \cdot \nabla \phi_{g(b)}}{E_m}{\vec x}.
 а граничная матрица из \cref{eq:fem_boundary_integral_b}:
 \begin{equation}
 \label{eq:fem_elem_b_matrix}
-b^{(m)}_{ab} = \arint{\alpha(\vec x) \, \phi_{g(a)} \, \phi_{g(b)}}{\gamma_m}{s}
+b^{(m)}_{ab} = \arint{\alpha(\vec x) \, \phi_{g(a)} \, \phi_{g(b)}}{\gamma_m}{s}.
 \end{equation}
 
 \subsubsubsection{Алгоритм сборки}
@@ -389,12 +419,12 @@ b^{(m)}_{ab} = \arint{\alpha(\vec x) \, \phi_{g(a)} \, \phi_{g(b)}}{\gamma_m}{s}
 \begin{equation}
 \label{eq:fem_vector_assemble}
 \begin{array}{ll}
-V_i = 0                                                   & \textrm{-- инициализируем глобальный вектор нулями}\\
+v_i = 0                                                   & \textrm{-- инициализируем глобальный вектор нулями}\\
 \textbf{for } m = \overline{0, N-1}                       & \textrm{-- цикл по конечным элементам}\\
 \qquad N^m = dof(m)                                       & \textrm{-- количество степеней свободы у элемента}\\ 
-\qquad \textbf{for } i = \overline{0, N^m-1}              & \textrm{-- цикл по базисам внутри элемента}\\
-\qquad \qquad g = glob(m, i)                              & \textrm{-- глобальный индекс локального базиса}\\
-\qquad \qquad V_{g} \pluseq  V^{m}_i                      & \\
+\qquad \textbf{for } a = \overline{0, N^m-1}              & \textrm{-- цикл по базисам внутри элемента}\\
+\qquad \qquad i = glob(m, a)                              & \textrm{-- глобальный индекс локального базиса}\\
+\qquad \qquad v_{i} \pluseq  v^{(m)}_a                    & \\
 \qquad \textbf{endfor}                                    & \\
 \textbf{endfor}
 \end{array}
@@ -403,14 +433,14 @@ V_i = 0                                                   & \textrm{-- иниц�
 \begin{equation}
 \label{eq:fem_matrix_assemble}
 \begin{array}{ll}
-M_{ij} = 0                                                & \textrm{-- инициализируем глобальную матрицу нулями}\\
+m_{ij} = 0                                                & \textrm{-- инициализируем глобальную матрицу нулями}\\
 \textbf{for } m = \overline{0, N-1}                       & \textrm{-- цикл по конечным элементам}\\
 \qquad N^m = dof(m)                                       & \textrm{-- количество степеней свободы у элемента}\\ 
-\qquad \textbf{for } i = \overline{0, N^m-1}              & \textrm{-- цикл по базисам внутри элемента}\\
-\qquad \qquad \textbf{for } j = \overline{0, N^m-1}       & \textrm{-- цикл по базисам внутри элемента}\\
-\qquad \qquad \qquad g = glob(m, i)                       & \textrm{-- глобальный индекс локального базиса}\\
-\qquad \qquad \qquad h = glob(m, j)                       & \\
-\qquad \qquad \qquad M_{gh} \pluseq  M^{m}_{ij}           & \\
+\qquad \textbf{for } a = \overline{0, N^m-1}              & \textrm{-- цикл по базисам внутри элемента}\\
+\qquad \qquad \textbf{for } b = \overline{0, N^m-1}       & \textrm{-- цикл по базисам внутри элемента}\\
+\qquad \qquad \qquad i = glob(m, a)                       & \textrm{-- глобальный индекс локального базиса}\\
+\qquad \qquad \qquad j = glob(m, b)                       & \\
+\qquad \qquad \qquad m_{ij} \pluseq  m^{(m)}_{ab}         & \\
 \qquad \qquad \textbf{endfor}                             & \\
 \qquad \textbf{endfor}                                    & \\
 \textbf{endfor}
@@ -424,24 +454,24 @@ M_{ij} = 0                                                & \textrm{-- иниц�
 в модельных координатах распишется согласно формуле \cref{eq:dxideta_integral}
 \begin{equation}
 \label{eq:fem_mass_matrix_xi}
-m^{(m)}_{ij} = \arint{\N_a \N_b|J^{(m)}|}{\tilde E_m}{\vec \xi}
+m^{(m)}_{ab} = \arint{\N_a \N_b|J^{(m)}|}{\tilde E_m}{\vec \xi}.
 \end{equation}
 Здесь $\tilde E_m$ -- параметрический образ конечного элемента $E^k$,
 $|J^{(m)}(\vec \xi)|$ - Якобиан преобразования для $m$-ого элемента,
 $\N_a(\vec \xi)$ -- функция формы, или часть базисной фукнции, заданная в $m$-ом элементе в модельных координатах.
 То есть
 \begin{equation*}
-\N_a(\vec \xi) = \phi_{g(a)}(\vec x(\vec \xi)).
+\N_a(\vec \xi) = \phi_{g(a)}(\vec x(\vec \xi)), \qquad \vec \xi \in \tilde E_m.
 \end{equation*}
 Локальный вектор нагрузок записывается из соотношения \cref{eq:fem_elem_load_vector}:
 \begin{equation}
 \label{eq:fem_load_vector_xi}
-v^{(m)}_{a} = \arint{\N_a |J^{(m)}|}{\tilde E_m}{\vec \xi}
+v^{(m)}_{a} = \arint{\N_a |J^{(m)}|}{\tilde E_m}{\vec \xi}.
 \end{equation}
 Локальная матрица жёсткости из \cref{eq:fem_elem_stiff_matrix}:
 \begin{equation}
 \label{eq:fem_stiff_matrix_xi}
-s^{(m)}_{ab} = \arint{\nabla_{\vec x} \N_a \cdot \nabla_{\vec x} \N_b |J^{(m)}|}{\tilde E_m}{\vec \xi}
+s^{(m)}_{ab} = \arint{\nabla_{\vec x} \N_a \cdot \nabla_{\vec x} \N_b |J^{(m)}|}{\tilde E_m}{\vec \xi}.
 \end{equation}
 Здесь $\nabla_{\vec x} \N_a$ -- градиент shape-функции по физическим координатам.
 Для его вычисления следует воспользоваться формулами \cref{eq:vec_grad_dx}
@@ -462,10 +492,10 @@ q^{(m)}_a = \arint{\beta(\vec x) \, \N_a |J^{(m)} J_\tau|} {\tilde \gamma_m}{\ve
 b^{(m)}_{ab} = \arint{\alpha(\vec x) \, \N_{a} \, \N_{b} |J^{(m)} J_\tau| }{\tilde \gamma_m}{\vec \tau}
 \end{equation}
 
-Здесь $J^{(m)}$ по прежнему матрица якоби преобразования $\vec \xi \rightarrow \vec x$,
+Здесь $J^{(m)}$ по прежнему матрица Якоби преобразования $\vec \xi \rightarrow \vec x$,
 a $J_\tau$ -- вектор проебразования $\vec \xi \rightarrow \vec \tau$ с понижением размерности.
 Для трёхмерной задачи такое преобразование задаётся тремя координатными функциями
-$\xi(\tau, \sigma)$, $\eta(\tau, \sigma)$, $\zeta(\tau, \sigma)$,
+$\xi(\tau, \sigma)$, $\eta(\tau, \sigma)$, $\zeta(\tau, \sigma)$ (здесь $\vec \tau = (\tau, \sigma)$ -- двумерное модельное пространство для границы элемента),
 а соответсвующий вектор вычисляется как векторное произведение
 \begin{equation*}
 J_\tau = 

@@ -27,9 +27,12 @@ std::vector<size_t> build_csr_address(const FemElement& el, const std::vector<si
 }; // namespace
 
 FemAssembler::FemAssembler(size_t n_bases, std::vector<FemElement> cell_elements,
-                           std::vector<std::vector<size_t>> cell_shapes_to_basis)
+                           std::vector<std::vector<size_t>> cell_shapes_to_basis, std::vector<size_t> tab_elem_cell)
     : elements_(std::move(cell_elements)),
-      tab_elem_basis_(std::move(cell_shapes_to_basis)) {
+      tab_elem_basis_(std::move(cell_shapes_to_basis)),
+      tab_cell_elem_(tab_elem_cell.empty()
+                         ? std::views::iota(0UL, elements_.size()) | std::ranges::to<std::vector<size_t>>()
+                         : std::move(tab_elem_cell)) {
 
     // stencil
     std::vector<std::set<size_t>> tab_basis_basis(n_bases);
@@ -70,8 +73,8 @@ size_t FemAssembler::n_bases() const {
     return stencil_.n_rows();
 }
 
-FemAssembler::ElementRef FemAssembler::internal_element(size_t ielem) const {
-    size_t index = ielem;
+FemAssembler::ElementRef FemAssembler::internal_element(size_t icell) const {
+    size_t index = tab_cell_elem_.at(icell);
     return {.index = index, .element = elements_[index]};
 }
 
@@ -182,7 +185,7 @@ void FemAssembler::add_boundary_element(size_t iface, const IGrid& grid, std::sh
     // 1. find near boundary cell
     auto [cell_minus, cell_plus] = grid.tab_face_cell(iface);
     size_t icell = (cell_minus == INVALID_INDEX) ? cell_plus : cell_minus;
-    const FemElement& el = elements_[icell];
+    auto [ielem, el] = internal_element(icell);
 
     // 2. get face points
     std::vector<size_t> ipoints = grid.tab_face_point(iface);
@@ -207,7 +210,7 @@ void FemAssembler::add_boundary_element(size_t iface, const IGrid& grid, std::sh
     // 5. build shape to basis
     std::vector<size_t> elem_basis;
     for (size_t ishape: shape->internal_shapes()) {
-        elem_basis.push_back(tab_elem_basis_[icell][ishape]);
+        elem_basis.push_back(tab_elem_basis_[ielem][ishape]);
     }
 
     // 6. fill structures

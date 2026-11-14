@@ -11,6 +11,7 @@ set(SRC
     poisson_fvmex_test.cpp
     poisson_log_fvm_test.cpp
     poisson_fem_test.cpp
+    poisson_femho_test.cpp
 )
 
 add_executable(

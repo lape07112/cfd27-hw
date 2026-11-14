@@ -11,7 +11,7 @@ struct FemAssembler {
     virtual ~FemAssembler() = default;
 
     FemAssembler(size_t n_bases, std::vector<FemElement> cell_elements,
-                 std::vector<std::vector<size_t>> cell_shapes_to_basis);
+                 std::vector<std::vector<size_t>> cell_shapes_to_basis, std::vector<size_t> tab_cell_elem = {});
 
     void add_boundary_element(size_t iface, const IGrid& grid, std::shared_ptr<const Quadrature> quadrature);
 
@@ -52,6 +52,7 @@ protected:
 
     std::vector<std::vector<size_t>> tab_elem_csr_address_;
     std::vector<Point> ref_points_;
+    std::vector<size_t> tab_cell_elem_;
     std::map<size_t, size_t> tab_face_elem_;
 
     CsrStencil stencil_;

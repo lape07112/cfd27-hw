@@ -86,6 +86,27 @@ void UnstructuredGrid2D::Cache::need_tab_cell_face(const UnstructuredGrid2D& gri
             tab_cell_face[cells[1]].push_back(iface);
         }
     }
+
+    // sort faces so that face[0] = point[0]-point[1], face[1] = point[1]-point[2] etc...
+    for (size_t icell = 0; icell < grid.n_cells(); ++icell) {
+        std::vector<size_t> ipoints = grid.tab_cell_point(icell);
+        std::vector<size_t>& faces = tab_cell_face[icell];
+        std::vector<size_t> sorted_tab;
+        sorted_tab.reserve(faces.size());
+
+        for (size_t k = 0; k < ipoints.size(); ++k) {
+            size_t v0 = ipoints[k];
+            size_t v1 = ipoints[(k + 1) % ipoints.size()];
+            for (size_t iface: faces) {
+                auto fp = grid.tab_face_point(iface);
+                if ((fp[0] == v0 && fp[1] == v1) || (fp[0] == v1 && fp[1] == v0)) {
+                    sorted_tab.push_back(iface);
+                    break;
+                }
+            }
+        }
+        std::swap(faces, sorted_tab);
+    }
 }
 
 ///////////////////////////////////////////////////////////////////////////////

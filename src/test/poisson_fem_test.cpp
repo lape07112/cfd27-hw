@@ -155,13 +155,9 @@ double BaseProblem::compute_norm2() const {
 
         auto fun = [&](Point p) -> std::vector<double> {
             auto val = FemElementValue(&elem, p);
-            const size_t n = elem.shape->size();
 
-            // u_h(p) = sum_k u_k * phi_k(p)
-            double uh = 0.0;
-            for (size_t k = 0; k < n; ++k) {
-                uh += u_[fem_.tab_elem_basis(ielem)[k]] * val.shape_value(k);
-            }
+            auto local_u = fem_.local_vector(ielem, u_);
+            double uh = val.interpolate(local_u);
 
             Point p_phys = elem.geometry->to_physical(p);
             double diff = uh - test_data_->exact_solution(p_phys);
@@ -340,7 +336,8 @@ private:
     }
 };
 
-struct TestProblem1D : public ITestData {
+class TestProblem1D : public ITestData {
+public:
     double exact_solution(Point p) const override {
         double x = p.x;
         return std::sin(10.0 * x * x);
