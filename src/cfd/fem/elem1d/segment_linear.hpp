@@ -6,9 +6,29 @@
 namespace cfd {
 
 ///////////////////////////////////////////////////////////////////////////////
+// BasicGeometry
+///////////////////////////////////////////////////////////////////////////////
+class BasicSegmentGeometry : public IElementGeometry {
+public:
+    virtual ~BasicSegmentGeometry() = default;
+
+    BasicSegmentGeometry(Point p0, Point p1);
+    std::shared_ptr<ICanonicBoundaryMap> build_boundary_map(const std::vector<Point>& physical_points) const override;
+    Point p0() const {
+        return p0_;
+    }
+    Point p1() const {
+        return p1_;
+    }
+
+private:
+    Point p0_, p1_;
+};
+
+///////////////////////////////////////////////////////////////////////////////
 // Geometry
 ///////////////////////////////////////////////////////////////////////////////
-class SegmentLinearGeometry : public IElementGeometry {
+class SegmentLinearGeometry : public BasicSegmentGeometry {
 public:
     SegmentLinearGeometry(Point p0, Point p1);
 
@@ -16,7 +36,6 @@ public:
     Point to_physical(Point xi) const override;
     Point to_canonic(Point p) const override;
     Point canonic_center() const override;
-    std::shared_ptr<ICanonicBoundaryMap> build_boundary_map(const std::vector<Point>& physical_points) const override;
 
 private:
     Point p0_, p1_;

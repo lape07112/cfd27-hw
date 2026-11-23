@@ -4,9 +4,23 @@
 using namespace cfd;
 
 ///////////////////////////////////////////////////////////////////////////////
-// Geometry
+// BasicSegmentGeometry
 ///////////////////////////////////////////////////////////////////////////////
-SegmentLinearGeometry::SegmentLinearGeometry(Point p0, Point p1) : p0_(p0), p1_(p1) {
+BasicSegmentGeometry::BasicSegmentGeometry(Point p0, Point p1) : p0_(p0), p1_(p1) {}
+
+std::shared_ptr<ICanonicBoundaryMap> BasicSegmentGeometry::build_boundary_map(
+    const std::vector<Point>& physical_points) const {
+    if (vector_abs(physical_points[0] - p0_) < 1e-8) {
+        return std::make_shared<CanonicBoundaryMap1D>(Point{-1.0});
+    } else {
+        return std::make_shared<CanonicBoundaryMap1D>(Point{1.0});
+    }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// SegmentLinearGeometry
+///////////////////////////////////////////////////////////////////////////////
+SegmentLinearGeometry::SegmentLinearGeometry(Point p0, Point p1) : BasicSegmentGeometry(p0, p1), p0_(p0), p1_(p1) {
     double modj = vector_abs(p1 - p0) / 2;
     jac_.j11 = modj;
     jac_.modj = modj;
@@ -28,15 +42,6 @@ Point SegmentLinearGeometry::to_canonic(Point p) const {
 
 Point SegmentLinearGeometry::canonic_center() const {
     return {0};
-}
-
-std::shared_ptr<ICanonicBoundaryMap> SegmentLinearGeometry::build_boundary_map(
-    const std::vector<Point>& physical_points) const {
-    if (vector_abs(physical_points[0] - p0_) < 1e-8) {
-        return std::make_shared<CanonicBoundaryMap1D>(Point{-1.0});
-    } else {
-        return std::make_shared<CanonicBoundaryMap1D>(Point{1.0});
-    }
 }
 
 ///////////////////////////////////////////////////////////////////////////////

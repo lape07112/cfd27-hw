@@ -4,49 +4,15 @@
 using namespace cfd;
 
 ///////////////////////////////////////////////////////////////////////////////
-// Geometry
+// BasicGeometry
 ///////////////////////////////////////////////////////////////////////////////
-QuadrangleLinearGeometry::QuadrangleLinearGeometry(Point p0, Point p1, Point p2, Point p3)
+BasicQuadrangleGeometry::BasicQuadrangleGeometry(Point p0, Point p1, Point p2, Point p3)
     : p0_(p0),
       p1_(p1),
       p2_(p2),
-      p3_(p3) {
-    _c_1 = (p0 + p1 + p2 + p3) / 4;
-    _c_xi = (-p0 + p1 + p2 - p3) / 4;
-    _c_eta = (-p0 - p1 + p2 + p3) / 4;
-    _c_xieta = (p0 - p1 + p2 - p3) / 4;
-}
+      p3_(p3) {}
 
-JacobiMatrix QuadrangleLinearGeometry::jacobi(Point xi_) const {
-    double xi = xi_.x;
-    double eta = xi_.y;
-
-    Point dxi = _c_xi + eta * _c_xieta;
-    Point deta = _c_eta + xi * _c_xieta;
-
-    JacobiMatrix jac;
-    jac.j11 = dxi.x;
-    jac.j12 = deta.x;
-    jac.j21 = dxi.y;
-    jac.j22 = deta.y;
-    jac.j31 = dxi.z;
-    jac.j32 = deta.z;
-
-    fill_jacobi_modj_2d(jac);
-    return jac;
-}
-
-Point QuadrangleLinearGeometry::to_physical(Point xi_) const {
-    double xi = xi_.x;
-    double eta = xi_.y;
-    return _c_1 + xi * _c_xi + eta * _c_eta + xi * eta * _c_xieta;
-}
-
-Point QuadrangleLinearGeometry::canonic_center() const {
-    return {0, 0};
-}
-
-std::shared_ptr<ICanonicBoundaryMap> QuadrangleLinearGeometry::build_boundary_map(
+std::shared_ptr<ICanonicBoundaryMap> BasicQuadrangleGeometry::build_boundary_map(
     const std::vector<Point>& physical_points) const {
     auto find_index = [&](Point p) {
         if (vector_abs(p - p0_) < 1e-8) {
@@ -94,6 +60,50 @@ std::shared_ptr<ICanonicBoundaryMap> QuadrangleLinearGeometry::build_boundary_ma
     }
 
     return std::make_shared<CanonicBoundaryMap2D>(r, xi0);
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// Geometry
+///////////////////////////////////////////////////////////////////////////////
+QuadrangleLinearGeometry::QuadrangleLinearGeometry(Point p0, Point p1, Point p2, Point p3)
+    : BasicQuadrangleGeometry(p0, p1, p2, p3),
+      p0_(p0),
+      p1_(p1),
+      p2_(p2),
+      p3_(p3) {
+    _c_1 = (p0 + p1 + p2 + p3) / 4;
+    _c_xi = (-p0 + p1 + p2 - p3) / 4;
+    _c_eta = (-p0 - p1 + p2 + p3) / 4;
+    _c_xieta = (p0 - p1 + p2 - p3) / 4;
+}
+
+JacobiMatrix QuadrangleLinearGeometry::jacobi(Point xi_) const {
+    double xi = xi_.x;
+    double eta = xi_.y;
+
+    Point dxi = _c_xi + eta * _c_xieta;
+    Point deta = _c_eta + xi * _c_xieta;
+
+    JacobiMatrix jac;
+    jac.j11 = dxi.x;
+    jac.j12 = deta.x;
+    jac.j21 = dxi.y;
+    jac.j22 = deta.y;
+    jac.j31 = dxi.z;
+    jac.j32 = deta.z;
+
+    fill_jacobi_modj_2d(jac);
+    return jac;
+}
+
+Point QuadrangleLinearGeometry::to_physical(Point xi_) const {
+    double xi = xi_.x;
+    double eta = xi_.y;
+    return _c_1 + xi * _c_xi + eta * _c_eta + xi * eta * _c_xieta;
+}
+
+Point QuadrangleLinearGeometry::canonic_center() const {
+    return {0, 0};
 }
 
 ///////////////////////////////////////////////////////////////////////////////

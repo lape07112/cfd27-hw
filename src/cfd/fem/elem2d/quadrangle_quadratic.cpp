@@ -87,3 +87,34 @@ std::vector<Vector> QuadrangleQuadratic8Shape::grad(Point xi) const {
         0.25 * Point{-2 + 2 * y * y, -4 * y + 4 * x * y},
     };
 }
+
+///////////////////////////////////////////////////////////////////////////////
+// Shape (5 nodes)
+///////////////////////////////////////////////////////////////////////////////
+
+size_t QuadrangleBubbleShape::size() const {
+    return 5;
+}
+
+std::vector<Point> QuadrangleBubbleShape::canonic_reference_points() const {
+    return {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}, {0, 0}};
+}
+
+std::vector<double> QuadrangleBubbleShape::value(Point xi) const {
+    double x = xi.x;
+    double y = xi.y;
+
+    double b = (x + 1) * (x - 1) * (y + 1) * (y - 1);
+    return {0.25 * ((1 - x) * (1 - y) - b), 0.25 * ((1 + x) * (1 - y) - b), 0.25 * ((1 + x) * (1 + y) - b),
+            0.25 * ((1 - x) * (1 + y) - b), b};
+}
+
+std::vector<Vector> QuadrangleBubbleShape::grad(Point xi) const {
+    double x = xi.x;
+    double y = xi.y;
+
+    double b1 = (y + 1) * (y - 1) * 2 * x;
+    double b2 = (x + 1) * (x - 1) * 2 * y;
+    return {0.25 * Vector(-1 + y - b1, -1 + x - b2), 0.25 * Vector(1 - y - b1, -1 - x - b2),
+            0.25 * Vector(1 + y - b1, 1 + x - b2), 0.25 * Vector(-1 - y - b1, 1 - x - b2), Vector(b1, b2)};
+}

@@ -15,6 +15,7 @@ set(SRC
     grid/grid1d.cpp
     grid/regular_grid2d.cpp
     grid/unstructured_grid2d.cpp
+    grid/ring_grid.cpp
     grid/cell_finder.cpp
     debug/printer.cpp
     debug/saver.cpp

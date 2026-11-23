@@ -6,16 +6,42 @@
 namespace cfd {
 
 ///////////////////////////////////////////////////////////////////////////////
+// BasicGeometry
+///////////////////////////////////////////////////////////////////////////////
+class BasicQuadrangleGeometry : public IElementGeometry {
+public:
+    virtual ~BasicQuadrangleGeometry() = default;
+
+    BasicQuadrangleGeometry(Point p0, Point p1, Point p2, Point p3);
+    std::shared_ptr<ICanonicBoundaryMap> build_boundary_map(const std::vector<Point>& physical_points) const override;
+
+    Point p0() const {
+        return p0_;
+    }
+    Point p1() const {
+        return p1_;
+    }
+    Point p2() const {
+        return p2_;
+    }
+    Point p3() const {
+        return p3_;
+    }
+
+private:
+    Point p0_, p1_, p2_, p3_;
+};
+
+///////////////////////////////////////////////////////////////////////////////
 // Geometry
 ///////////////////////////////////////////////////////////////////////////////
-class QuadrangleLinearGeometry : public IElementGeometry {
+class QuadrangleLinearGeometry : public BasicQuadrangleGeometry {
 public:
     QuadrangleLinearGeometry(Point p0, Point p1, Point p2, Point p3);
 
     JacobiMatrix jacobi(Point xi) const override;
     Point to_physical(Point xi) const override;
     Point canonic_center() const override;
-    std::shared_ptr<ICanonicBoundaryMap> build_boundary_map(const std::vector<Point>& physical_points) const override;
 
 private:
     Point p0_, p1_, p2_, p3_;

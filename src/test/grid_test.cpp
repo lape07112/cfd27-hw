@@ -2,6 +2,7 @@
 #include "cfd/grid/cell_finder.hpp"
 #include "cfd/grid/grid1d.hpp"
 #include "cfd/grid/regular_grid2d.hpp"
+#include "cfd/grid/ring_grid.hpp"
 #include "cfd/grid/unstructured_grid2d.hpp"
 #include "cfd/grid/vtk.hpp"
 #include "cfd27_test.hpp"
@@ -194,7 +195,7 @@ TEST_CASE("boundary faces, 2D", "[boundary-faces]") {
         CHECK(info.is_reverted == false);
     }
     {
-        auto grid = RegularGrid2D(0, 1, 0, 1, 3, 3);
+        RegularGrid2D grid(0, 1, 0, 1, 3, 3);
         dbg::save_face_data(grid, std::vector<double>(grid.n_faces(), 0));
         auto info = grid.boundary_face_info(0);
         CHECK(info.iface == 0);
@@ -204,4 +205,115 @@ TEST_CASE("boundary faces, 2D", "[boundary-faces]") {
         CHECK(info.outer_normal.y == Approx(-1.0));
         CHECK(info.is_reverted == true);
     }
+}
+
+TEST_CASE("RingGrid: sizes and indexing", "[ringgrid]") {
+    RingGrid grid(1.0, 3.0, /*n_arc=*/4, /*n_rad=*/2);
+    grid.save_vtk("ringgrid.vtk");
+
+    CHECK(grid.n_arc() == 4);
+    CHECK(grid.n_rad() == 2);
+    CHECK(grid.n_points() == 12);
+    CHECK(grid.n_cells() == 8);
+    CHECK(grid.n_faces() == 20);
+
+    CHECK(grid.to_split_point_index(0).iarc == 0);
+    CHECK(grid.to_split_point_index(0).irad == 0);
+    CHECK(grid.to_split_point_index(1).iarc == 1);
+    CHECK(grid.to_split_point_index(1).irad == 0);
+
+    CHECK(grid.to_split_point_index(5).iarc == 1);
+    CHECK(grid.to_split_point_index(5).irad == 1);
+    CHECK(grid.to_split_point_index(11).iarc == 3);
+    CHECK(grid.to_split_point_index(11).irad == 2);
+
+    CHECK(grid.to_linear_point_index({0, 0}) == 0);
+    CHECK(grid.to_linear_point_index({3, 0}) == 3);
+    CHECK(grid.to_linear_point_index({0, 1}) == 4);
+    CHECK(grid.to_linear_point_index({2, 2}) == 10);
+
+    CHECK(grid.to_split_cell_index(0).iarc == 0);
+    CHECK(grid.to_split_cell_index(0).irad == 0);
+    CHECK(grid.to_split_cell_index(7).iarc == 3);
+    CHECK(grid.to_split_cell_index(7).irad == 1);
+    CHECK(grid.to_linear_cell_index({3, 0}) == 3);
+    CHECK(grid.to_linear_cell_index({0, 1}) == 4);
+}
+
+TEST_CASE("RingGrid: points", "[ringgrid]") {
+    RingGrid grid(1.0, 3.0, 4, 2);
+
+    CHECK(grid.point(0).x == Approx(1.0));
+    CHECK(grid.point(0).y == Approx(0.0).margin(1e-12));
+
+    CHECK(grid.point(1).x == Approx(0.0).margin(1e-12));
+    CHECK(grid.point(1).y == Approx(1.0));
+
+    CHECK(grid.point(6).x == Approx(-2.0));
+    CHECK(grid.point(6).y == Approx(0.0).margin(1e-12));
+
+    CHECK(grid.point(11).x == Approx(0.0).margin(1e-12));
+    CHECK(grid.point(11).y == Approx(-3.0));
+}
+
+TEST_CASE("RingGrid: connectivity", "[ringgrid]") {
+    RingGrid grid(1.0, 3.0, 4, 2);
+
+    CHECK(grid.tab_cell_point(0) == std::vector<size_t>{1, 0, 4, 5});
+    CHECK(grid.tab_cell_face(0) == std::vector<size_t>{8, 0, 12, 1});
+    CHECK(grid.tab_cell_point(7) == std::vector<size_t>{4, 7, 11, 8});
+    CHECK(grid.tab_cell_face(7) == std::vector<size_t>{15, 7, 19, 4});
+    CHECK(grid.tab_face_point(0) == std::vector<size_t>{4, 0});
+    CHECK(grid.tab_face_point(5) == std::vector<size_t>{9, 5});
+    CHECK(grid.tab_face_point(8) == std::vector<size_t>{0, 1});
+    CHECK(grid.tab_face_point(14) == std::vector<size_t>{6, 7});
+    CHECK(grid.tab_face_point(19) == std::vector<size_t>{11, 8});
+
+    CHECK(grid.tab_face_cell(0) == std::array<size_t, 2>{3, 0});
+    CHECK(grid.tab_face_cell(6) == std::array<size_t, 2>{5, 6});
+    CHECK(grid.tab_face_cell(8) == std::array<size_t, 2>{INVALID_INDEX, 0});
+    CHECK(grid.tab_face_cell(13) == std::array<size_t, 2>{1, 5});
+    CHECK(grid.tab_face_cell(16) == std::array<size_t, 2>{4, INVALID_INDEX});
+}
+
+TEST_CASE("RingGrid: cells", "[ringgrid]") {
+    RingGrid grid(1.0, 3.0, 4, 2);
+    CHECK(grid.cell_volume(0) == Approx(1.5));
+    CHECK(grid.cell_volume(5) == Approx(2.5));
+    CHECK(grid.cell_volume(7) == Approx(2.5));
+
+    CHECK(grid.cell_center(0).x == Approx(7.0 / 9.0));
+    CHECK(grid.cell_center(0).y == Approx(7.0 / 9.0));
+    CHECK(grid.cell_center(5).x == Approx(-19.0 / 15.0));
+    CHECK(grid.cell_center(5).y == Approx(19.0 / 15.0));
+    CHECK(grid.cell_center(7).x == Approx(19.0 / 15.0));
+    CHECK(grid.cell_center(7).y == Approx(-19.0 / 15.0));
+}
+
+TEST_CASE("RingGrid: faces", "[ringgrid]") {
+    RingGrid grid(1.0, 3.0, 4, 2);
+
+    CHECK(grid.face_area(0) == Approx(1.0));
+    CHECK(grid.face_center(0).x == Approx(1.5));
+    CHECK(grid.face_center(0).y == Approx(0.0).margin(1e-12));
+    CHECK(grid.face_normal(0).x == Approx(0.0).margin(1e-12));
+    CHECK(grid.face_normal(0).y == Approx(-1.0));
+
+    CHECK(grid.face_area(4) == Approx(1.0));
+    CHECK(grid.face_center(4).x == Approx(2.5));
+    CHECK(grid.face_center(4).y == Approx(0.0).margin(1e-12));
+    CHECK(grid.face_normal(4).x == Approx(0.0).margin(1e-12));
+    CHECK(grid.face_normal(4).y == Approx(-1.0));
+
+    CHECK(grid.face_area(12) == Approx(2 * std::numbers::sqrt2));
+    CHECK(grid.face_center(12).x == Approx(1.0));
+    CHECK(grid.face_center(12).y == Approx(1.0));
+    CHECK(grid.face_normal(12).x == Approx(-std::numbers::sqrt2 / 2.0));
+    CHECK(grid.face_normal(12).y == Approx(-std::numbers::sqrt2 / 2.0));
+
+    CHECK(grid.face_area(14) == Approx(2 * std::numbers::sqrt2));
+    CHECK(grid.face_center(14).x == Approx(-1.0));
+    CHECK(grid.face_center(14).y == Approx(-1.0));
+    CHECK(grid.face_normal(14).x == Approx(std::numbers::sqrt2 / 2.0));
+    CHECK(grid.face_normal(14).y == Approx(std::numbers::sqrt2 / 2.0));
 }
