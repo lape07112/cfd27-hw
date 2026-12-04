@@ -33,6 +33,8 @@ public:
     AmgcMatrixSolver(std::initializer_list<std::pair<std::string, std::string>> amgc_params);
 
     ~AmgcMatrixSolver();
+    AmgcMatrixSolver(AmgcMatrixSolver&&) noexcept;
+    AmgcMatrixSolver& operator=(AmgcMatrixSolver&&) noexcept;
 
     /**
      * @brief Sets target matrix

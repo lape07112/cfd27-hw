@@ -13,7 +13,12 @@ public:
     virtual ~BasicQuadrangleGeometry() = default;
 
     BasicQuadrangleGeometry(Point p0, Point p1, Point p2, Point p3);
+
     std::shared_ptr<ICanonicBoundaryMap> build_boundary_map(const std::vector<Point>& physical_points) const override;
+
+    Point canonic_center() const override {
+        return Point{0, 0};
+    }
 
     Point p0() const {
         return p0_;
@@ -41,7 +46,6 @@ public:
 
     JacobiMatrix jacobi(Point xi) const override;
     Point to_physical(Point xi) const override;
-    Point canonic_center() const override;
 
 private:
     Point p0_, p1_, p2_, p3_;

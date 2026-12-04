@@ -1,6 +1,7 @@
 #ifndef __CFD_FEM_SEGMENT_CUBIC_HPP__
 #define __CFD_FEM_SEGMENT_CUBIC_HPP__
 
+#include "cfd/fem/elem1d/segment_linear.hpp"
 #include "cfd/fem/fem_element.hpp"
 
 namespace cfd {
@@ -22,7 +23,7 @@ public:
 ///////////////////////////////////////////////////////////////////////////////
 class SegmentHermiteShape : public IElementShape {
 public:
-    SegmentHermiteShape(std::shared_ptr<const IElementGeometry> geom);
+    SegmentHermiteShape(std::shared_ptr<const BasicSegmentGeometry> geom);
 
     size_t size() const override;
     std::vector<Point> canonic_reference_points() const override;
@@ -30,7 +31,7 @@ public:
     std::vector<Vector> grad(Point xi) const override;
 
 private:
-    std::shared_ptr<const IElementGeometry> _geom;
+    std::shared_ptr<const BasicSegmentGeometry> geom_;
 };
 
 } // namespace cfd

@@ -60,6 +60,8 @@ AmgcMatrixSolver::AmgcMatrixSolver(const CsrMatrix& mat, int maxit, double eps) 
 }
 
 AmgcMatrixSolver::~AmgcMatrixSolver() = default;
+AmgcMatrixSolver::AmgcMatrixSolver(AmgcMatrixSolver&&) noexcept = default;
+AmgcMatrixSolver& AmgcMatrixSolver::operator=(AmgcMatrixSolver&&) noexcept = default;
 
 void AmgcMatrixSolver::set_matrix(const CsrMatrix& mat) {
     set_matrix(mat, mat.vals);

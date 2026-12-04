@@ -10,7 +10,7 @@ size_t SegmentCubicShape::size() const {
 }
 
 std::vector<Point> SegmentCubicShape::canonic_reference_points() const {
-    return {Point(-1), Point(1), Point(-1.0 / 3.0), Point(1.0 / 3.0)};
+    return {Point(-1.0), Point(1.0), Point(-1.0 / 3.0), Point(1.0 / 3.0)};
 }
 
 std::vector<double> SegmentCubicShape::value(Point xi) const {
@@ -28,16 +28,16 @@ std::vector<Vector> SegmentCubicShape::grad(Point xi) const {
 
 std::vector<std::array<double, 6>> SegmentCubicShape::upper_hessian(Point xi) const {
     double x = xi.x;
-    return {{1.0 / 16.0 * (-54.0 * x + 18.0), 0, 0, 0, 0, 0},
-            {1.0 / 16.0 * (54.0 * x + 18.0), 0, 0, 0, 0, 0},
-            {1.0 / 16.0 * (162.0 * x - 18.0), 0, 0, 0, 0, 0},
-            {1.0 / 16.0 * (-162.0 * x - 18.0), 0, 0, 0, 0, 0}};
+    return {{9.0 / 8.0 * (-3.0 * x + 1.0), 0, 0, 0, 0, 0},
+            {9.0 / 8.0 * (3.0 * x + 1.0), 0, 0, 0, 0, 0},
+            {9.0 / 8.0 * (9.0 * x - 1.0), 0, 0, 0, 0, 0},
+            {9.0 / 8.0 * (-9.0 * x - 1.0), 0, 0, 0, 0, 0}};
 }
 
 ///////////////////////////////////////////////////////////////////////////////
 // Hermite Shape
 ///////////////////////////////////////////////////////////////////////////////
-SegmentHermiteShape::SegmentHermiteShape(std::shared_ptr<const IElementGeometry> geom) : _geom(geom) {}
+SegmentHermiteShape::SegmentHermiteShape(std::shared_ptr<const BasicSegmentGeometry> geom) : geom_(geom) {}
 
 size_t SegmentHermiteShape::size() const {
     return 4;
@@ -49,14 +49,14 @@ std::vector<Point> SegmentHermiteShape::canonic_reference_points() const {
 
 std::vector<double> SegmentHermiteShape::value(Point xi) const {
     double x = xi.x;
-    double C = 1 / _geom->jacobi(xi).modj;
-    return {0.25 * (x * x * x - 3 * x + 2), 0.25 * (-x * x * x + 3 * x + 2), 0.25 * ((x * x * x - x * x - x + 1) / C),
-            0.25 * ((x * x * x + x * x - x - 1) / C)};
+    double C = geom_->jacobi(xi).modj;
+    return {0.25 * (x * x * x - 3 * x + 2), 0.25 * (-x * x * x + 3 * x + 2), 0.25 * ((x * x * x - x * x - x + 1) * C),
+            0.25 * ((x * x * x + x * x - x - 1) * C)};
 }
 
 std::vector<Vector> SegmentHermiteShape::grad(Point xi) const {
     double x = xi.x;
-    double C = 1 / _geom->jacobi(xi).modj;
-    return {0.25 * Point(3 * x * x - 3), 0.25 * Point(3 - 3 * x * x), 0.25 * Point((3 * x * x - 2 * x - 1) / C),
-            0.25 * Point((3 * x * x + 2 * x - 1) / C)};
+    double C = geom_->jacobi(xi).modj;
+    return {0.25 * Point(3 * x * x - 3), 0.25 * Point(3 - 3 * x * x), 0.25 * Point((3 * x * x - 2 * x - 1) * C),
+            0.25 * Point((3 * x * x + 2 * x - 1) * C)};
 }

@@ -8,7 +8,7 @@
 
 \begin{equation}
     \label{eq:nonstat_common}
-    \dfr{u}{t} = f, \quad f(x, t) = Lu(x, t) + g(x, t)
+    \dfr{u}{t} = Lu(x, t) + g(x, t)
 \end{equation}
 где $L$ -- произвольный пространственный дифференциальный оператор.
 При использовании двухслойной схемы аппроксимации производная по времени записывается в
@@ -343,10 +343,92 @@ std::cout << u << std::endl;
 появляются на 324-ой итерации,
 а при переключении на работу в числах одинарной точности `float` -- уже на 46-ой.
 
-\subsection{Свойства двухслойной расчётной схемы}
-TODO
+\subsection{Монотонность расчётных схем}
 
-\subsection{Аппроксимация уравнения переноса с ограничением потока}
+Будем называть расчётную схему монотонной, если при продвижении по временным шагам
+численная схема не способствует образованию новых экстремумов и не усиливает уже существующие.
+В строгом смысле оператор перехода $u^{n+1} = \mathcal{H}(u^n)$ называется монотонным,
+если для любых двух сеточных функций $u^n$ и $v^n$ выполняется условие сохранения порядка:
+\begin{equation}
+    u_i^n \le v_i^n \quad \forall i \quad \Longrightarrow \quad u_i^{n+1} \le v_i^{n+1} \quad \forall i,
+\end{equation}
+что в дифференцируемом случае эквивалентно неотрицательности всех частных производных
+\begin{equation}
+\label{eq:nonstat_impl_monotonicity_condition}
+\frac{\partial \mathcal{H}_i}{\partial u_k^n} \ge 0.
+\end{equation}
+Для линейных схем вида
+\begin{equation}
+    \label{eq:nonstat_common_explicit}
+    u_i^{n+1} = \sum_{k} \alpha_k u_{i+k}^n, \qquad \sum_{k} \alpha_k = 1,
+\end{equation}
+это сводится к неотрицательности коэффициентов шаблона 
+\begin{equation}
+\label{eq:nonstat_monotonicity_condition}
+\alpha_k \ge 0 \ \forall k
+\end {equation}
+и гарантирует выполнение дискретного принципа максимума:
+\begin{equation}
+    \min_{k} u_{i+k}^n \le u_i^{n+1} \le \max_{k} u_{i+k}^n.
+\end{equation}
+При выполнении условия \cref{eq:nonstat_monotonicity_condition}
+формула \cref{eq:nonstat_common_explicit}
+записывает $u_i^{n+1}$ как взвешенное арифметическое среднее по
+значениям $u_{i+k}^n$ и (из свойств средних) не может
+быть больше максимума и ниже минимума взвешиваемых значений.
+
+Более слабым, но необходимым для отсутствия осцилляций на разрывах является свойство сохранения монотонности:
+если решение на слое $n$ было монотонным, оно остаётся монотонным и на слое $n+1$:
+\begin{equation}
+    u_i^n \le u_{i+1}^n \quad \forall i \quad \Longrightarrow \quad u_i^{n+1} \le u_{i+1}^{n+1} \quad \forall i
+\end{equation}
+(и аналогично для невозрастающих профилей).
+
+Для линейной неявной двухслойной схемы, записываемой в матричном виде
+\begin{equation}
+    \label{eq:nonstat_common_implicit}
+    \mat A u^{n+1} = \mat B u^n,
+\end{equation}
+оператор перехода имеет вид $\mathcal{H}(u^n) = \mat A^{-1} \mat B u^n$. Согласно определению строгой монотонности,
+схема \cref{eq:nonstat_common_implicit} является монотонной тогда и только тогда, когда матрица перехода состоит из неотрицательных элементов:
+\begin{equation}
+    \label{eq:nonstat_implicit_monotone_matrix}
+    \mat A^{-1} \mat B \ge 0.
+\end{equation}
+Достаточными условиями выполнения \cref{eq:nonstat_implicit_monotone_matrix} являются поэлементная неотрицательность
+матрицы правой части ($\mat B \ge 0$) и монотонность матрицы $\mat A$ (то есть $\mat A^{-1} \ge 0$).
+На практике для обеспечения $\mat A^{-1} \ge 0$ обычно проверяется принадлежность матрицы $\mat A$ к классу $M$-матриц:
+её внедиагональные элементы должны быть неположительными ($a_{ij} \le 0$ при $i \neq j$), а диагональные -- положительными ($a_{ii} > 0$)
+при наличии строгого или неприводимого диагонального преобладания:
+\begin{equation}
+    \label{eq:nonstat_m_matrix_condition}
+    a_{ii} > 0, \qquad a_{ij} \le 0 \quad (i \neq j), \qquad |a_{ii}| \ge \sum_{j \neq i} |a_{ij}|.
+\end{equation}
+Если при этом схема точно воспроизводит постоянное решение (то есть из $u^n \equiv \mathrm{const}$ следует, что $u^{n+1}=u^{n}$),
+то сумма элементов в каждой строке матрицы перехода $\mat M = \mat A^{-1}\mat B$ равна единице ($\sum_k m_{ik} = 1$),
+а при $M \ge 0$ каждое значение $u_i^{n+1} = \sum_k m_{ik} u_k^n$ является взвешенным арифметическим средним значений с предыдущего слоя.
+Следовательно, для неявной схемы \cref{eq:nonstat_common_implicit} также выполняется дискретный принцип максимума:
+\begin{equation*}
+    \min_{k} u_{k}^n \le u_i^{n+1} \le \max_{k} u_{k}^n.
+\end{equation*}
+
+При раздельной дискретизации по пространству и времени исходное уравнение сводится к системе обыкновенных дифференциальных уравнений (полудискретизованной схеме).
+Согласно теореме Хартена, если консервативная полудискретная схема приведена к виду
+\begin{equation}
+    \label{eq:nonstat_harten_semidiscrete}
+    \dfr{u_i}{t} = \sum_{k \neq i} c_{ik}(u_k - u_i)
+\end{equation}
+то достаточным условием того, что схема не порождает новых локальных экстремумов и не усиливает существующие (свойство LED — неубывания локальных экстремумов), является условие
+\begin{equation}
+    \label{eq:nonstat_harten_conditions}
+    c_{ik} \ge 0 \qquad \forall i, k \quad (k \neq i).
+\end{equation}
+Действительно, в точке локального максимума ($u_i \ge u_{k}$) при выполнении \cref{eq:nonstat_harten_conditions}
+из \cref{eq:nonstat_harten_semidiscrete} следует $\dsfr{u_i}{t} \le 0$, то есть значение в максимуме не может возрастать.
+Аналогично, в точке локального минимума ($u_i \le u_{k}$) выполняется $\dsfr{u_i}{t} \ge 0$, что исключает углубление минимума.
+
+\subsection{Аппроксимация одномерного уравнения переноса с ограничением потока}
+\label{sec:tvd_1d}
 
 \subsubsection{Схемы первого и второго порядка точности}
 Рассмотрим уравнение переноса в одномерной постановке
@@ -398,7 +480,7 @@ $\Phi$ в этой записи называется ограничителем,
 \begin{equation}
 \label{eq:tvd_tv}
 \begin{WithArrows}
-TV(u) =& \displaystyle\int\left| \nabla u \right|\,dx =           \Arrow{в одномерном случае}\\[10pt]
+TV(u) =& \displaystyle\int\left| \nabla u \right|\,d\vec x =           \Arrow{в одномерном случае}\\[10pt]
       =& \displaystyle\int\left| \dfr{u}{x} \right| \, dx =       \Arrow{для сеточной функции}\\[10pt]
       =& \displaystyle\sum_{i}\left| u_i - u_{i-1}\right|.
 \end{WithArrows}
@@ -414,7 +496,9 @@ TV(\hat u) \leq TV(u).
 \label{eq:tvd_harten}
 \dfr{u_i}{t} = c_{i-\sfrac12} (u_{i-1} - u_{i}) + c_{i+\sfrac12} (u_{i+1} - u_{i}).
 \end{equation}
-Согласно теореме Хартена такая схема удовлетворяет свойству TVD, если $c_{i\pm\sfrac12} \geq 0$.
+Согласно теореме Хартена \cref{eq:nonstat_harten_conditions}
+такая схема удовлетворяет свойству LED, если $c_{i\pm\sfrac12} \geq 0$
+(в одномерном случае из LED следует TVD).
 Схема против потока \cref{eq:tvd_upwind} является TVD-схемой:
 $$c_{i-\sfrac12} = \frac{U}{h}, \quad c_{i+\sfrac12} = 0,$$
 а симметричная схема \cref{eq:tvd_sym} -- нет:
@@ -428,7 +512,8 @@ $$c_{i-\sfrac12} = \frac{U}{2h}, \quad c_{i+\sfrac12} = -\frac{U}{2h}.$$
                +\frac{U}{2h}\left(-\Phi_{i+\sfrac12} \right) \left( u_{i+1} - u_i\right)
 \end{equation}
 То есть для удовлетворения свойства TVD необходимо, чтобы $\Phi \leq 0$.
-Для второго порядка точности требуется $\Phi = 1$. То есть линейные схемы TVD не могут иметь высокий порядок точности.
+Для второго порядка точности требуется $\Phi = 1$. То есть линейные схемы TVD не могут иметь порядок аппроксимации больше первого.
+Последнее утверждение -- есть теорема Годунова.
 
 \subsubsection{Нелинейные TVD схемы}
 Для того, чтобы преодолеть это ограничение, будем строить нелинейные схемы.
@@ -439,13 +524,18 @@ $$c_{i-\sfrac12} = \frac{U}{2h}, \quad c_{i+\sfrac12} = -\frac{U}{2h}.$$
 \label{eq:tvd_phi_condition2}
 \Phi_{i+\sfrac12}(u_{i+1} - u_{i}) = -\Phi'_{i+\sfrac12} (u_{i-1} - u_{i}).
 \end{equation}
-Тогда условием TVD станет выражение
+Тогда схема \cref{eq:tvd_phi_condition1} примет вид
+\begin{equation}
+\label{eq:tvd_phi_condition1_alt}
+\dfr{u_i}{t} = \frac{U}{2h}\left( 2 - \Phi_{i-\sfrac12} + \Phi'_{i+\sfrac12}\right) \left( u_{i-1} - u_{i} \right),
+\end{equation}
+а условием TVD станет выражение
 \begin{equation}
 \label{eq:tvd_phi_condition3}
 2 - \Phi_{i-\sfrac12} + \Phi'_{i+\sfrac12} \geq 0.
 \end{equation}
 
-Для характеристики поведения функции выберем соотношение наклонов (slope ratio),
+Для характеристики поведения функции определим индикатор гладкости (slope ratio),
 который в одномерном виде запишется в виде:
 \begin{equation}
 \label{eq:tvd_ri}
@@ -460,26 +550,16 @@ r_i = \frac{u_i - u_{i-1}}{u_{i+1} - u_{i}}
 \begin{equation*}
 \Phi'_{i+\sfrac12} = \frac{\Phi(r_i)}{r_i}
 \end{equation*}
-а неравенство $\label{eq:tvd_phi_condition4}$
+а неравенство $\cref{eq:tvd_phi_condition4}$
 перепишется в виде
 \begin{equation*}
 \label{eq:tvd_phi_condition5}
-2 - \Phi(r_i) + \frac{\Phi(r_i)}{r_i} \geq 0.
-\end{equation*}
-Чтобы из этого условия получить ограничение для $\Phi$, явно не зависящее от $r_i$, потребуем
-\begin{equation}
-\label{eq:tvd_phi_condition4}
-\Phi\left(\frac{1}{r_i}\right) = \frac{\Phi(r_i)}{r_i}.
-\end{equation}
-Тогда неравентсво \cref{eq:tvd_phi_condition3} примет вид
-\begin{equation*}
-\label{eq:tvd_phi_condition6}
-2 - \Phi(r_i) + \Phi\left(\frac{1}{r_i}\right) \geq 0.
+2 - \Phi(r_{i - 1}) + \frac{\Phi(r_i)}{r_i} \geq 0.
 \end{equation*}
 Отсюда получим условие для $\Phi$:
 \begin{equation}
 \label{eq:tvd_phi_condition7}
-0 \leq \Phi(r_i) \leq 2.
+0 \leq \Phi(r) \leq 2.
 \end{equation}
 
 Дополнительно потребуем, чтобы в точках с гладким поведением функции использовать схему второго порядка точности:
@@ -494,19 +574,274 @@ r_i = \frac{u_i - u_{i-1}}{u_{i+1} - u_{i}}
 \end{equation}
 
 Таким образом, для построения TVD схемы, функция ограничитель должна удовлетворять условиям
-\cref{eq:tvd_phi_condition4,eq:tvd_phi_condition7,eq:tvd_phi_condition8,eq:tvd_phi_condition9}.
-Ниже представлены некоторые часто используемые ограничители, удовлетворяющие этим свойствам:
+\cref{eq:tvd_phi_condition7,eq:tvd_phi_condition8,eq:tvd_phi_condition9}.
+
+Далее проанализируем конкретные схемы дискретизации по времени
+на основе условия монотонности \cref{eq:nonstat_impl_monotonicity_condition}.
+\subsubsubsection{Явная схема}
+\label{sec:nonstat_explicit_tvd}
+Распишем схему \cref{eq:tvd_phi_condition1_alt}
+в явном виде, введя обозначения для числа Куранта $c = U\dt / h > 0$:
+\begin{equation*}
+\hat u_i = (1 - D_i) u_i + D_i u_{i-1}, \qquad D_i = \frac{c}{2}\left( 2 - \Phi(r_{i-1}) + \frac{\Phi(r_i)}{r_i}\right).
+\end{equation*}
+Согласно \cref{eq:nonstat_monotonicity_condition} для монотонности схемы требуется $0 \le D_i \le 1$.
+Ограничение снизу выполняется исходя из условий \cref{eq:tvd_phi_condition7,eq:tvd_phi_condition9}.
+Для анализа ограничение сверху положим $\Phi(r_{i-1}) = 0$. Тогда
+\begin{equation*}
+\frac{c}{2}\left(2 + \frac{\Phi(r)}{r}\right) \le 1
+\hence
+\Phi(r) \le 2 \frac{1 - c}{c} r.
+\end{equation*}
+При числе Куранта $c=1$, возможно построить только схему TVD первого порядка ($\Phi = 0$).
+Для того, чтобы получить схему второго порядка возьмём $c = \sfrac12$,
+тогда условия на ограничитель запишется в виде
 \begin{equation}
-\label{eq:tvd_limiter}
-\Phi(r) = \left\{
-\begin{array}{ll}
-\max(0, \min(r, 1))                   & \text{-- minmod};\\[10pt]
-\dfrac{r + |r|}{1+|r|}                & \text{-- Van Leer}; \\[10pt]
-\max(0, \min(2r, \dfrac{1+r}{2}, 2)   & \text{-- monotonized central (MC)}; \\[10pt]
-\max(0, \min(2, r), \min(1, 2 r))     & \text{-- superbee}.
-\end{array}
-\right.
+\label{eq:nonstat_explicit_tvd_cond}
+\Phi(r) \le 2 r.
 \end{equation}
+
+\subsubsubsection{Неявная схема}
+Запишем обобщённую неявную схему как
+\begin{equation}
+\label{eq:tvd_implicit_scheme}
+\left(1 + \theta \hat D_i\right)\hat u_i - \theta \hat D_i \hat u_{i-1}= (1 - (1-\theta)D_i) u_i + (1-\theta)D_i u_{i-1},
+\end{equation}
+Для удовлетворения свойства монотонности по критерию
+\cref{eq:nonstat_implicit_monotone_matrix}
+необходимо, чтобы оператор слева был $M$-матрицей,
+а правый оператор имел только положительные включения.
+Первое свойство согласно условию \cref{eq:nonstat_m_matrix_condition}
+удовлетворяется при $D_i \ge 0$, $\theta \ge 0$.
+Для чисто неявной схемы ($\theta=1$) второе свойство также всегда справедливо.
+Таким образом, чисто неявная схема не накладывает дополнительных ограничений на выбор числа Куранта и $\Phi$.
+
+В случае $\theta < 1$ доказательство второго свойства проводится аналогично процедуре из \secref{sec:nonstat_explicit_tvd}:
+\begin{equation*}
+\Phi(r) \le 2 \frac{1 - c(1 - \theta)}{c (1 - \theta)} r.
+\end{equation*}
+Для схемы Кранка--Николсон ($\theta = \sfrac12$) для получения
+условия, аналогичного
+\cref{eq:nonstat_explicit_tvd_cond} необходимо выбрать $c = 1$.
+
+\subsubsubsection{Условие симметрии}
+Запишем ограниченный поток на грани $i+\sfrac12$ \cref{eq:tvd_f} в виде
+\begin{equation*}
+f_{i+\sfrac12} = Uu_{i} + \frac{U}{2} \Phi\left(\frac{u_i - u_{i-1}}{u_{i+1} - u_{i}}\right)\left(u_{i+1} - u_{i}\right).
+\end{equation*}
+Теперь перевернём направление скорости $U$. Тогда узлы по и против потока поменяются местами,
+а сам поток примет вид
+\begin{equation*}
+f_{i + \sfrac12} = -Uu_{i+1} - \frac{U}{2} \Phi\left(\frac{u_{i+1} - u_{i}}{u_{i} - u_{i-1}}\right)\left(u_{i-1} - u_{i}\right).
+\end{equation*}
+Для симметрии потребуем равенства антидиффузных поправок в двух представленных случаях:
+\begin{equation*}
+\Phi\left(r_i\right)\left(u_{i+1} - u_{i}\right) = 
+\Phi\left(\frac{1}{r_i}\right)\left(u_{i} - u_{i-1}\right).
+\end{equation*}
+Отсюда получим условие симметричности ограничителя потока:
+\begin{equation}
+\label{eq:nonstat_tvd_symmetric}
+\frac{\Phi\left(r\right)}{r} = \Phi\left(\frac{1}{r}\right).
+\end{equation}
+Это условие хоть и не является обязательным для TVD-ограничителей,
+но обеспечивает симметричность обработки положительных и отрицательных скачков решения.
+К тому же облегчает построение ограничителей: достаточно задать $\Phi$ в диапазоне $r\in[0, 1]$,
+а остальное достроить согласно симметрии.
+
+\subsubsubsection{TVD-ограничители}
+Теперь воспользуемся полученными условиями для построения
+корректных симметричных ограничителей $\Phi(r)$, корректных для всех двухслойных схем:
+\begin{itemize}
+\item общее условие монотонности \cref{eq:tvd_phi_condition7}: $0 \le \Phi \le 2$,
+\item условие сохранение второго порядка на гладких участках \cref{eq:tvd_phi_condition8}: $\Phi(1) = 1$,
+\item условие подавления локальных экстремумов \cref{eq:tvd_phi_condition9}: $\Phi(r<0) = 0$,
+\item условие монотонности для явных и полунеявных схем \cref{eq:nonstat_explicit_tvd_cond}: $\Phi(r) \le 2r$,
+\item условие симметрии \cref{eq:nonstat_tvd_symmetric}: $\Phi(r)/r = \Phi(1/r)$.
+\end{itemize}
+
+Будем определять поведение функции только на участке $0\le r \le 1$, а остальное достраивать из условия симметрии с
+помощью переменной $r' = 1/r$
+\paragraph{Minmod}
+Простейшей функцией, удовлетворяющей этим условиям будет линейная функция:
+\begin{equation*}
+\Phi(r) = r, \quad r \in [0, 1]
+\end{equation*}
+Пользуясь свойством симметрии
+\begin{equation*}
+\Phi(r') = r' \Phi(r) = r' \cdot r = 1.
+\end{equation*}
+Тогда ограничитель minmod примет вид:
+\begin{equation*}
+\Phi(r) = \max\left(0, \min\left(1, r\right)\right).
+\end{equation*}
+
+\paragraph{Superbee}
+Теперь проведём функцию по верхней границе согласно условию \cref{eq:nonstat_explicit_tvd_cond}:
+\begin{equation*}
+\Phi(r) = \begin{cases}
+2r, \quad &r \in [0, \sfrac12],\\
+1, \quad &r \in [\sfrac12, 1].
+\end{cases}
+\end{equation*}
+Для $r'$
+\begin{equation*}
+\Phi(r') = r'\Phi(r) = \begin{cases}
+r' \cdot 2r = 2, \quad &r' > 2,\\
+r' \cdot 1, \quad &r' \in [1, 2].
+\end{cases}
+\end{equation*}
+Итого
+\begin{equation*}
+\Phi(r) = \max\left(0, \min\left(2r, 1\right), \min\left(r, 2\right)\right).
+\end{equation*}
+
+\paragraph{Monotonized Central (MC)}
+Подберём ограничитель так, чтобы избежать излома в точке $r=1$, соответсвтующей гладкому поведению $u$:
+\begin{equation*}
+\Phi(r) = \begin{cases}
+2r, \quad &r \in [0, \sfrac13],\\
+\dfrac{1+r}{2}, \quad &r \in [\sfrac13, 1].
+\end{cases}
+\end{equation*}
+Для $r'$
+\begin{equation*}
+\Phi(r') = r'\Phi(r) = \begin{cases}
+r' \cdot 2r = 2, \quad &r' > 3,\\
+r' \cdot \dfrac{1+r}{2} = \dfrac{r'+1}{2}, \quad &r' \in [1, 3].
+\end{cases}
+\end{equation*}
+Итого
+\begin{equation*}
+\Phi(r) = \max\left(0, \min\left(2r, \dfrac{1+r}{2}, 2\right)\right).
+\end{equation*}
+
+\paragraph{Van Leer}
+Теперь построим полностью гладкий симметричный ограничитель
+\begin{equation*}
+\Phi(r) = \frac{2 r}{1 + r}, \quad r \in [0, 1].
+\end{equation*}
+Для $r'$
+\begin{equation*}
+\Phi(r') = r' \Phi(r) = r' \cdot \frac{2 r}{1 + r} = \frac{2 r'}{1 + r'}, \quad r' > 1.
+\end{equation*}
+Тогда
+\begin{equation*}
+\Phi(r) = \frac{r + |r|}{1 + |r|}.
+\end{equation*}
+
+Представленные выше ограничители проиллюстированы на рис.~\ref{fig:sweby_diagram}.
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.7\linewidth]{sweby_diagram.pdf}
+\caption{TVD-ограничители. Диаграмма Свиби}
+\label{fig:sweby_diagram}
+\end{figure}
+
+Для явной дискретизации по времени дополнительным условием монотонности этих
+схем является условие на число Куранта $c \le \sfrac12$,
+для дискретизации Кранка--Николсон -- $c \le 1$.
+
+\subsubsection{Решение нелинейной системы уравнений для неявной схемы с TVD-ограничителем}
+\label{sec:tvd_nonlinear_solver}
+Использование неявных ($\theta > 0$) TVD-схем вида \cref{eq:tvd_implicit_scheme}
+требует решения системы нелинейных уравнений:
+оператор левой части содержит множитель, зависящий от $\hat r$,
+который в свою очередь зависит от неизвестной $\hat u$.
+Запишем эту систему в обобщённом виде \cref{eq:nonstat_theta}:
+\begin{equation}
+\label{eq:tvd_snae}
+\mat A(\hat u) \hat u = b,
+\quad \mat A(\hat u) = \mat E - \theta \dt \mat K(\hat u), 
+\quad b = \left(\mat E + (1 - \theta) \dt \mat K(u)\right) u.
+\end{equation}
+Здесь $\mat K(u)$ -- нелинейный оператор переноса с TVD ограничителем, который для одномерного случая имеет вид согласно
+\cref{eq:tvd_phi_condition1}:
+\begin{equation}
+\label{eq:tvd_kij_nonlinear}
+k_{ii} = -\frac{U}{2h}\left(2 - \Phi(r_{i-1}) - \Phi(r_i)\right), \quad
+k_{i,i-1} = \frac{U}{2h}\left(2 - \Phi(r_{i-1})\right), \quad
+k_{i,i+1} = \frac{U}{2h}\left(- \Phi(r_i)\right).
+\end{equation}
+\subsubsubsection{Коррекция поправки}
+Для решения уравнения \cref{eq:tvd_snae} запишем 
+двухслойный итерационный процесс с предобуславливателем.
+Для этого введём невязку $r^n = b - \mat A(u^n) u^n$ и поправку $\delta^{n+1} = u^{n+1} - u^{n}$.
+Тогда задача на итерационном слое $n+1$ примет вид
+\begin{equation}
+\label{eq:tvd_delta_problem}
+\mat B^{n+1} \delta^{n+1} = r^n.
+\end{equation}
+Конкретный вид итерационного процесса определяется выбором предобуславливателя
+$\mat B$, который должен быть похож по свойствам на исходный оператор $\mat A(u^{n+1})$,
+но при этом быть линейным, то есть не зависеть от неизвестной $u^{n+1}$.
+
+\subsubsubsection{Простая линеаризация}
+\label{sec:tvd_simple_linearization_algo}
+Простейшим выбором такого предобуславливателя является значение матрицы левой части с предыдущего итерационного слоя:
+\begin{equation*}
+\mat B^{n+1} = \mat A(u^{n}).
+\end{equation*}
+Тогда последовательность шагов для решения задачи на временн\'{о}м слое примет вид:
+\begin{enumerate}
+\item Вычислить оператор переноса для прошлого временного слоя $\mat K(u)$ и значение правой части $b$;
+\item Положить начальное приближение значению с прошлого временного слоя: $u^0 = u$ и установить $n=0$;
+\item Обновить граничные значения $u^0$ в узлах, где заданы условия Дирихле, согласно текущему временному слою;
+\item \label{step:tvd_lin_4} Вычислить значение матрицы левой части на текущем слое: $\mat A(u^n)$;
+\item Вычислить невязку $r^n$;
+\item Если норма невязки меньше заданной погрешности $\|r^n\| < \epsilon$, выйти из итерационного процесса;
+\item \label{step:tvd_lin_7} Решить СЛАУ $\mat A (u^n) \delta = r^n$ и определить поправку на текущем итерационном слое;
+\item Определить значение $u$ на следующем итерационном слое: $u^{n+1} = u^{n} + \delta$;
+\item Инкрементировать индекс итерации $n\leftarrow n+1$ и перейти на шаг \ref{step:tvd_lin_4}.
+\end{enumerate}
+Недостатком этого итерационного процесса является необходимость на каждой 
+итерации собирать матрицу левой части $\mat A$ и инициализировать её решатель на шаге \ref{step:tvd_lin_7}.
+
+\subsubsubsection{Использование противопотокового предобуславливателя}
+\label{sec:tvd_upwind_linearization_algo}
+Более рациональным подходом является использовать в качестве предобуславливателя
+линейный оператор переноса согласно схеме против потока.
+Запишем нелинейный оператор переноса как сумму противопотокового оператора первого порядка $\mat L$
+и антидиффузного нелинейного оператора $\mat F^a$:
+\begin{equation*}
+\mat K(u) = \mat L + \mat F^{a}(u),
+\end{equation*}
+коэффициенты которых для одномерного случая определяются из \cref{eq:tvd_kij_nonlinear}
+\begin{align*}
+&
+l_{ii} = -\frac{U}{h}, \quad
+l_{i,i-1} = \frac{U}{h}, \quad
+l_{i,i+1} = 0, \\
+&
+f^a_{ii} = -\frac{U}{2h}\left(-\Phi(r_{i-1}) - \Phi(r_i)\right), \quad
+f^a_{i,i-1} = \frac{U}{2h}\left(-\Phi(r_{i-1})\right), \quad
+f^a_{i,i+1} = \frac{U}{2h}\left(-\Phi(r_i)\right).
+\end{align*}
+Итерационный процесс с предобуславливателем 
+\begin{equation*}
+\mat B = \mat E - \theta \dt \mat L
+\end{equation*}
+примет вид
+\begin{enumerate}
+\item Вычислить оператор переноса первого порядка $\mat L$ и предобуславливатель $\mat B$;
+\item Вычислить значение правой части $b$;
+\item Положить начальное приближение значению с прошлого временного слоя: $u^0 = u$ и установить $n=0$;
+\item Обновить граничные значения $u^0$ в узлах, где заданы условия Дирихле, согласно текущему временному слою;
+\item \label{step:tvd_upw_4} Вычислить невязку $r^n$;
+\item Если норма невязки меньше заданной погрешности $\|r^n\| < \epsilon$, выйти из итерационного процесса;
+\item \label{step:tvd_upw_6} Решить СЛАУ $\mat B \delta = r^n$ и определить поправку на текущем итерационном слое;
+\item Определить значение $u$ на следующем итерационном слое: $u^{n+1} = u^{n} + \delta$;
+\item Инкрементировать индекс итерации $n\leftarrow n+1$ и перейти на шаг \ref{step:tvd_upw_4}.
+\end{enumerate}
+В этом случае полный оператор переноса $\mat K(u)$ 
+используется только для вычисления невязки на шаге \ref{step:tvd_upw_4}.
+Вычислять его коэффициенты можно ``на лету'' в цикле по строкам, не создавая отдельную матрицу.
+
+Отметим, что для такого итерационного процесса нет необходимости
+решать задачу для поправки $\delta$ \cref{eq:tvd_delta_problem} на шаге \ref{step:tvd_upw_6} точно.
+Все ошибки в вычислении поправки будут скомпенсированы внешними итерациями.
+Достаточно сбить невязку решения СЛАУ на 2--3 порядка. Для этого подойдёт
+простой итерационный решатель, не требующий дорогой инициализации, например метод Зейделя (\secref{sec:sae_seidel}) или SOR (\secref{sec:sae_sor}).
 
 \subsection{TVD-схемы для неструктурированных конечнообъёмных сеток}
 \label{sec:tvd_fvm}
@@ -670,14 +1005,12 @@ $u$ в узлах коллокации. Эта задача была рассм�
 При реализации функции $\textrm{interpolate}$ должен использоваться один из методов, изложенных
 в пп.~\ref{sec:direct_interpolate_up}, \ref{sec:grad_inteprolate_up}.
 
-\subsection{Неявные нелинейные TVD-схемы}
-Запишем полудискретизованное выражение \cref{eq:tvd_fvm_transport}
-в матричном виде
-\begin{equation*}
-\mat E \dfr{u}{t} = \mat K u,
-\end{equation*}
-где $\mat E$ -- диагональная матрица, а $\mat K$ -- оператор переноса.
-Разделим последний на линейную ($\mat L$, противопотоковую) и нелинейную ($\mat F^a$, антидиффузную) части :
+\subsubsection{Неявные нелинейные TVD-схемы}
+Неявные двухслойные схемы для полудискретизованного выражения \cref{eq:tvd_fvm_transport}
+записываются в виде, аналогичном \cref{eq:tvd_snae}.
+Для конечнообъёмной аппроксимации единичный оператор $\mat E$ -- есть
+дианональная матрица с коэффициентами $e_{ii} = |V_i|$.
+Оператор переноса $\mat K$ можно представить как сумму линейного ($\mat L$, противопотокового) и нелинейного ($\mat F^a$, антидиффузного) операторов:
 \begin{equation*}
 \mat K = \mat L + \mat F^a(u).
 \end{equation*}
@@ -688,16 +1021,5 @@ $u$ в узлах коллокации. Эта задача была рассм�
 &f^a_{ij} = f^a_{ji} = -\tfrac12 U_{ij} \Phi_{ij} |\gamma_{ij}|, \quad f^a_{ii} = -\sum_{j\neq i} f^a_{ij}.
 \end{align*}
 
-Используя обобщённую схему \cref{eq:nonstat_theta}
-нелинейная система уравнений запишется в виде
-\begin{equation}
-\label{eq:tvd_theta_sle}
-\left(\mat E - \theta \dt L - \theta \dt F^a(\hat u)\right) \hat u = \left(\mat E + \dt (1 - \theta) L + \dt (1 - \theta) F^a(u)\right) u.
-\end{equation}
-На каждом временном слое такая нелинейная система может быть решена методом коррекции поправки \secref{sec:it_def_corr},
-в котором в качестве предобуславливателя $\mat B$ следует взять линейную часть оператора переноса:
-\begin{align*}
-&\mat B = \mat E - \theta \dt L \\
-&\mat A(\hat u) = \mat B - \theta \dt F^a(\hat u), \\
-&f = \left(\mat E + \dt (1 - \theta) L + \dt (1 - \theta) F^a(u)\right)
-\end{align*}
+Решение полученной в результате неявной дискретизации нелинейной системы уравнений
+проводится по одному из алгоритмов, представленных в \secref{sec:tvd_nonlinear_solver}.

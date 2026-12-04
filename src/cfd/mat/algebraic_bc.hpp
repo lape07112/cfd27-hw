@@ -19,6 +19,7 @@ void algebraic_bc_exclude_column(size_t icol, double value, CsrMatrix& mat, doub
 void algebraic_bc_periodic(const std::map<size_t, size_t>& connections, CsrMatrix& lhs);
 void algebraic_bc_periodic(const std::map<size_t, size_t>& connections, std::vector<double>& rhs);
 
+void change_csr_row(CsrMatrix& mat, size_t irow, const std::map<size_t, double>& cols);
 }; // namespace cfd
 
 #endif

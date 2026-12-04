@@ -4,53 +4,9 @@
 using namespace cfd;
 
 ///////////////////////////////////////////////////////////////////////////////
-// Geometry
+// BasicGeometry
 ///////////////////////////////////////////////////////////////////////////////
-TriangleLinearGeometry::TriangleLinearGeometry(Point p0, Point p1, Point p2) : p0_(p0), p1_(p1), p2_(p2) {
-    jac_.modj = vector_abs(cross_product(p1 - p0, p2 - p0));
-    jac_.j11 = p1.x - p0.x;
-    jac_.j12 = p2.x - p0.x;
-    jac_.j21 = p1.y - p0.y;
-    jac_.j22 = p2.y - p0.y;
-    jac_.j31 = p1.z - p0.z;
-    jac_.j32 = p2.z - p0.z;
-}
-
-JacobiMatrix TriangleLinearGeometry::jacobi(Point) const {
-    return jac_;
-}
-
-Point TriangleLinearGeometry::to_physical(Point canonic_point) const {
-    double xi = canonic_point.x;
-    double eta = canonic_point.y;
-    return (1 - xi - eta) * p0_ + xi * p1_ + eta * p2_;
-}
-
-Point TriangleLinearGeometry::to_canonic(Point p) const {
-    double A = p1_.x - p0_.x;
-    double B = p2_.x - p0_.x;
-    double C = p1_.y - p0_.y;
-    double D = p2_.y - p0_.y;
-    double P = p.x - p0_.x;
-    double Q = p.y - p0_.y;
-
-    double det = A * D - B * C;
-
-    if (std::abs(det) < 1e-12) {
-        throw std::runtime_error("Degenerate triangle");
-    }
-
-    double xi = (P * D - B * Q) / det;
-    double eta = (A * Q - P * C) / det;
-
-    return {xi, eta};
-}
-
-Point TriangleLinearGeometry::canonic_center() const {
-    return {1.0 / 3.0, 1.0 / 3.0};
-}
-
-std::shared_ptr<ICanonicBoundaryMap> TriangleLinearGeometry::build_boundary_map(
+std::shared_ptr<ICanonicBoundaryMap> BasicTriangleGeometry::build_boundary_map(
     const std::vector<Point>& physical_points) const {
     auto find_index = [&](Point p) {
         if (vector_abs(p - p0_) < 1e-8) {
@@ -90,6 +46,53 @@ std::shared_ptr<ICanonicBoundaryMap> TriangleLinearGeometry::build_boundary_map(
     }
 
     return std::make_shared<CanonicBoundaryMap2D>(r, xi0);
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// Geometry
+///////////////////////////////////////////////////////////////////////////////
+TriangleLinearGeometry::TriangleLinearGeometry(Point p0, Point p1, Point p2)
+    : BasicTriangleGeometry(p0, p1, p2),
+      p0_(p0),
+      p1_(p1),
+      p2_(p2) {
+    jac_.modj = vector_abs(cross_product(p1 - p0, p2 - p0));
+    jac_.j11 = p1.x - p0.x;
+    jac_.j12 = p2.x - p0.x;
+    jac_.j21 = p1.y - p0.y;
+    jac_.j22 = p2.y - p0.y;
+    jac_.j31 = p1.z - p0.z;
+    jac_.j32 = p2.z - p0.z;
+}
+
+JacobiMatrix TriangleLinearGeometry::jacobi(Point) const {
+    return jac_;
+}
+
+Point TriangleLinearGeometry::to_physical(Point canonic_point) const {
+    double xi = canonic_point.x;
+    double eta = canonic_point.y;
+    return (1 - xi - eta) * p0_ + xi * p1_ + eta * p2_;
+}
+
+Point TriangleLinearGeometry::to_canonic(Point p) const {
+    double A = p1_.x - p0_.x;
+    double B = p2_.x - p0_.x;
+    double C = p1_.y - p0_.y;
+    double D = p2_.y - p0_.y;
+    double P = p.x - p0_.x;
+    double Q = p.y - p0_.y;
+
+    double det = A * D - B * C;
+
+    if (std::abs(det) < 1e-12) {
+        throw std::runtime_error("Degenerate triangle");
+    }
+
+    double xi = (P * D - B * Q) / det;
+    double eta = (A * Q - P * C) / det;
+
+    return {xi, eta};
 }
 
 ///////////////////////////////////////////////////////////////////////////////

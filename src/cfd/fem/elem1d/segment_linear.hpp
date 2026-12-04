@@ -14,6 +14,9 @@ public:
 
     BasicSegmentGeometry(Point p0, Point p1);
     std::shared_ptr<ICanonicBoundaryMap> build_boundary_map(const std::vector<Point>& physical_points) const override;
+    Point canonic_center() const override {
+        return Point{0};
+    }
     Point p0() const {
         return p0_;
     }
@@ -35,7 +38,6 @@ public:
     JacobiMatrix jacobi(Point xi) const override;
     Point to_physical(Point xi) const override;
     Point to_canonic(Point p) const override;
-    Point canonic_center() const override;
 
 private:
     Point p0_, p1_;

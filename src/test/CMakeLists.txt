@@ -13,6 +13,7 @@ set(SRC
     poisson_fem_test.cpp
     poisson_femho_test.cpp
     poisson_femlog_test.cpp
+    transport_fdm_test.cpp
 )
 
 add_executable(

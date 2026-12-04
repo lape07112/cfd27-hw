@@ -1,0 +1,80 @@
+\subsection{Лекция 11 (05.12.26) Решение одномерного уравнения переноса нелинейными TVD-методами}
+\label{sec:tvd_fdm}
+В тесте \cvar{[transport_fdm]} из файла \ename{transport_fdm_test.cpp}
+реализовано решение одномерного уравнения переноса с помощью двухслойных схем (см. \secref{sec:tvd_1d}).
+В качестве точного решения испoльзована функция Гаусса
+$$
+u(x) = \exp(-x^2/\sigma^2), \quad \sigma = 0.1.
+$$
+Тесты, использующие \cvar{ExplicitScheme},
+основаны на простой явной схеме типа \cref{eq:tvd_appr_with_f,eq:tvd_fhl,eq:tvd_f}.
+Тесты на основе \cvar{ThetaScheme_FullPreconditioner}
+решают нелинейное уравнение \cref{eq:tvd_snae} методом простой линеаризации согласно итерационному процессу из
+\secref{sec:tvd_simple_linearization_algo}.
+Каждый решатель создает файл \ename{transport1.vtk.series},
+в котором с шагом \cvar{save_tau} сохраняется нестационарное решение.
+Этот файл можно открыть в Paraview \secref{sec:paraview-1d} и смотреть в динамике.
+Так же каждый тест печатает количество использованных ячеек и итоговоую полученную норму.
+
+\paragraph{Необходимо}
+\begin{enumerate}
+
+\item \label{hwstep:transport1_fdm_1}
+Показать динамику изменения решения с параметрами $\tau = 10^{-2}, h = 0.05$ в сравнении:
+Exact, Explicit/Upwind, Implicit/Upwind, Crank-Nicolson/Minmod, Crank-Nicolson/Central
+на одном графике
+
+\item \label{hwstep:transport1_fdm_2}
+Зафиксировать $\dt = 10^{-4}$ и провести анализ сеточной сходимости в диапазоне разбиений $N=10^1\div10^4$.
+Сравнить методы Explicit/Upwind, Implicit/Upwind, Explicit/Minmod, Explicit/Superbee, Crank-Nicolson/Minmod.
+Объяснить поведение графиков.
+
+\item \label{hwstep:transport1_fdm_3}
+Провести анализ, аналогичный пп.~\ref{hwstep:transport1_fdm_1},\ref{hwstep:transport1_fdm_2}, для гладкой и ступенчатой тестовых функций
+\begin{align*}
+& u(x) = \sin(4 \pi x), \\
+& u(x) = \begin{cases}
+1, & x \in [-\sigma, \sigma], \\
+0, & \text{other}.
+\end{cases}
+\end{align*}
+
+\item \label{hwstep:transport1_fdm_4}
+Реализовать класс \cvar{ThetaSolver_UpwindPreconditioner}
+c использованием метода коррекции поправки,
+где в качестве предобуславливателя использовать линейную часть оператора переноса (\secref{sec:tvd_upwind_linearization_algo}).
+Сравнить количество требуемых для сходимости итераций с методом из \cvar{ThetaSolver_FullPreconditioner}.
+
+\item \label{hwstep:transport1_fdm_5}
+Оптимизировать код для максимальной производительности. Привести замеры производительности до и после
+на разных настройках.
+\end{enumerate}
+
+\paragraph{Рекомендации}
+
+\begin{itemize}
+\item Для анализа графиков сходимости из п.~\ref{hwstep:transport1_fdm_2}
+      следует обратить внимание на порядки аппроксимации схем по времени и пространству,
+      а также условия монотонности явной и полунеявной TVD-схем с ограничителями из диаграммы Sweby с рис.~\ref{fig:sweby_diagram}.
+
+\item При реализации п.~\ref{hwstep:transport1_fdm_4} следует вынести общий функционал классов \cvar{ThetaScheme_*}
+в базовый класс.
+
+\item В методе с противопотоковым предобуславливателем (п.~\ref{hwstep:transport1_fdm_4}) нужно обращать лишь стационарный предобуславливатель $B$.
+Рекомендуется собрать решатель один раз в инициализаторе рабочего класса 
+\begin{cppcode}
+AmgcMatrixSolver solver_(SOLVER_MAX_ITER, SOLVER_EPS);
+solver_.set_matrix(B_.to_csr());
+\end{cppcode}
+И далее использовать этот решатель для получения поправки внутри итерационного процесса через метод \cvar{solver_.solve()}.
+
+\item Некоторые идеи по оптимизации кода для п.~\ref{hwstep:transport1_fdm_5}:
+\begin{itemize}
+\item Не считать антидиффузию в случае, если настройки её обнуляют (схемы UPWIND).
+\item Обратить внимание, что для подсчёта правой части используюется та же антидиффузия, что и для последней итерации на предыдущем временном слое.
+\item Следует минимизировать использование дорогой и неэффективной операции \cvar{LodMatrix::sum}. А лучше вообще отказатся от класса \cvar{LodMatrix}.
+\item Возможно для обращения предобуславливателя будет более
+      эффективно использовать простой метод Зейделя или SOR с фиксированным количеством итераций (см. завершающий абзац из \secref{sec:tvd_upwind_linearization_algo}).
+\end{itemize}
+
+\end{itemize}

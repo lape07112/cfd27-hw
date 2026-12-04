@@ -157,3 +157,43 @@ void cfd::algebraic_bc_periodic(const std::map<size_t, size_t>& vals, std::vecto
         rhs[j] = 0.0;
     }
 }
+
+void cfd::change_csr_row(CsrMatrix& mat, size_t irow, const std::map<size_t, double>& cols) {
+    // Границы старой строки в массивах cols и vals
+    size_t old_start = mat.addr[irow];
+    size_t old_end = mat.addr[irow + 1];
+    size_t old_nnz = old_end - old_start;
+    size_t new_nnz = cols.size();
+
+    // Разница в количестве ненулевых элементов (может быть отрицательной)
+    ptrdiff_t diff = static_cast<ptrdiff_t>(new_nnz) - static_cast<ptrdiff_t>(old_nnz);
+
+    // 1. Обновляем массив смещений (addr) для всех последующих строк
+    for (size_t i = irow + 1; i < mat.addr.size(); ++i) {
+        mat.addr[i] += diff;
+    }
+
+    // 2. Формируем новые векторы столбцов и значений
+    std::vector<size_t> newcols;
+    std::vector<double> newvals;
+    newcols.reserve(mat.cols.size() + diff);
+    newvals.reserve(mat.vals.size() + diff);
+
+    // Копируем всё, что было ДО заменяемой строки
+    newcols.insert(newcols.end(), mat.cols.begin(), mat.cols.begin() + old_start);
+    newvals.insert(newvals.end(), mat.vals.begin(), mat.vals.begin() + old_start);
+
+    // Вставляем новые элементы (std::map уже отсортирован по возрастанию индексов столбцов)
+    for (const auto& [col_idx, val]: cols) {
+        newcols.push_back(col_idx);
+        newvals.push_back(val);
+    }
+
+    // Копируем всё, что было ПОСЛЕ заменяемой строки
+    newcols.insert(newcols.end(), mat.cols.begin() + old_end, mat.cols.end());
+    newvals.insert(newvals.end(), mat.vals.begin() + old_end, mat.vals.end());
+
+    // 3. Перемещаем готовые векторы обратно в структуру матрицы без лишнего копирования
+    mat.cols = std::move(newcols);
+    mat.vals = std::move(newvals);
+}
