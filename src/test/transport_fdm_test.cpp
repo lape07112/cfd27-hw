@@ -276,6 +276,75 @@ private:
 
 } // namespace
 
+void compute(BaseProblem& worker, std::string out_file, double save_dt, double tend) {
+    // non-stationary saver
+    std::unique_ptr<VtkUtils::TimeSeriesWriter> writer;
+    if (!out_file.empty()) {
+        writer = std::make_unique<VtkUtils::TimeSeriesWriter>(out_file);
+        writer->set_time_step(save_dt);
+        std::string out_filename = writer->add(0);
+        worker.save_vtk(out_filename);
+    }
+
+    while (worker.current_time() < tend - 1e-6) {
+        // solve problem
+        worker.step();
+
+        // export solution to vtk
+        if (writer) {
+            if (auto fn = writer->add(worker.current_time()); !fn.empty()) {
+                worker.save_vtk(fn);
+            }
+        }
+    }
+}
+
+TEST_CASE("Transport 1D fdm solver task_1", "[transport1-fdm-task1]") {
+    std::cout << std::endl << "--- cfd_test [transport1-fdm-task1] --- " << std::endl;
+    
+    const double tend = 0.5;
+    const double dt = 1e-2;
+    const double save_dt = 0.05;
+    const size_t n_cells = 20;
+
+    auto test = std::make_shared<GaussData>();
+
+    {
+        // EXPLICIT + UPWIND
+        ExplicitScheme<Limiter::UPWIND> worker(n_cells, dt, test);
+        compute(worker, "explicit_upwind", save_dt, tend);
+        double norm = worker.compute_norm2();
+        std::cout << n_cells << " " << norm << std::endl;
+    }
+
+    {
+        // IMPLICIT + UPWIND
+        ThetaScheme_FullPreconditioner<Limiter::UPWIND> worker(n_cells, dt, 1.0, test);
+        compute(worker, "implicit_upwind", save_dt, tend);
+        double norm = worker.compute_norm2();
+        std::cout << n_cells << " " << norm << std::endl;
+    }
+
+    {
+        // CRANK-NICOLSON + MINMOD
+        ThetaScheme_FullPreconditioner<Limiter::MINMOD> worker(n_cells, dt, 0.5, test);
+        compute(worker, "crank-nicolson_minmod", save_dt, tend);
+        double norm = worker.compute_norm2();
+        std::cout << n_cells << " " << norm << std::endl;
+    }
+
+    {
+        // CRANK-NICOLSON + CENTRAL
+        ThetaScheme_FullPreconditioner<Limiter::CENTRAL> worker(n_cells, dt, 0.5, test);
+        compute(worker, "crank-nicolson_central", save_dt, tend);
+        double norm = worker.compute_norm2();
+        std::cout << n_cells << " " << norm << std::endl;
+    }
+}
+TEST_CASE("Transport 1D fdm solver task_2", "[transport1-fdm-task2]") {
+
+}
+
 TEST_CASE("Transport 1D fdm solver", "[transport1-fdm]") {
     std::cout << std::endl << "--- cfd_test [transport1-fdm] --- " << std::endl;
     // parameters
@@ -284,36 +353,13 @@ TEST_CASE("Transport 1D fdm solver", "[transport1-fdm]") {
     const double save_dt = 0.05;
     const size_t n_cells = 20;
 
-    auto compute = [&](BaseProblem& worker, std::string out_file) {
-        // non-stationary saver
-        std::unique_ptr<VtkUtils::TimeSeriesWriter> writer;
-        if (!out_file.empty()) {
-            writer = std::make_unique<VtkUtils::TimeSeriesWriter>(out_file);
-            writer->set_time_step(save_dt);
-            std::string out_filename = writer->add(0);
-            worker.save_vtk(out_filename);
-        }
-
-        while (worker.current_time() < tend - 1e-6) {
-            // solve problem
-            worker.step();
-
-            // export solution to vtk
-            if (writer) {
-                if (auto fn = writer->add(worker.current_time()); !fn.empty()) {
-                    worker.save_vtk(fn);
-                }
-            }
-        };
-    };
-
     auto test = std::make_shared<GaussData>();
 
     // =========== EXPLICIT worker
     {
         // UPWIND
         ExplicitScheme<Limiter::UPWIND> worker(n_cells, dt, test);
-        compute(worker, "transport1");
+        compute(worker, "transport1", save_dt, tend);
         double norm = worker.compute_norm2();
         std::cout << n_cells << " " << norm << std::endl;
         CHECK(norm == Approx(0.193719381).margin(1e-5));
@@ -321,7 +367,7 @@ TEST_CASE("Transport 1D fdm solver", "[transport1-fdm]") {
     {
         // MINMOD
         ExplicitScheme<Limiter::MINMOD> worker(n_cells, dt, test);
-        compute(worker, "transport1");
+        compute(worker, "transport1", save_dt, tend);
         double norm = worker.compute_norm2();
         std::cout << n_cells << " " << norm << std::endl;
         CHECK(norm == Approx(0.1172775615).margin(1e-5));
@@ -331,7 +377,7 @@ TEST_CASE("Transport 1D fdm solver", "[transport1-fdm]") {
     {
         // EXPLICIT + UPWIND
         ThetaScheme_FullPreconditioner<Limiter::UPWIND> worker(n_cells, dt, 0.0, test);
-        compute(worker, "transport1");
+        compute(worker, "transport1", save_dt, tend);
         double norm = worker.compute_norm2();
         std::cout << n_cells << " " << norm << std::endl;
         CHECK(norm == Approx(0.193719381).margin(1e-5));
@@ -340,7 +386,7 @@ TEST_CASE("Transport 1D fdm solver", "[transport1-fdm]") {
     {
         // EXPLICIT + MINMOD
         ThetaScheme_FullPreconditioner<Limiter::MINMOD> worker(n_cells, dt, 0.0, test);
-        compute(worker, "transport1");
+        compute(worker, "transport1", save_dt, tend);
         double norm = worker.compute_norm2();
         std::cout << n_cells << " " << norm << std::endl;
         CHECK(norm == Approx(0.1172775615).margin(1e-5));
@@ -349,7 +395,7 @@ TEST_CASE("Transport 1D fdm solver", "[transport1-fdm]") {
     {
         // IMPLICIT + UPWIND
         ThetaScheme_FullPreconditioner<Limiter::UPWIND> worker(n_cells, dt, 1.0, test);
-        compute(worker, "transport1");
+        compute(worker, "transport1", save_dt, tend);
         double norm = worker.compute_norm2();
         std::cout << n_cells << " " << norm << std::endl;
         CHECK(norm == Approx(0.2235033611).margin(1e-5));
@@ -358,7 +404,7 @@ TEST_CASE("Transport 1D fdm solver", "[transport1-fdm]") {
     {
         // CRANK-NICOLSON + UPWIND
         ThetaScheme_FullPreconditioner<Limiter::UPWIND> worker(n_cells, dt, 0.5, test);
-        compute(worker, "transport1");
+        compute(worker, "transport1", save_dt, tend);
         double norm = worker.compute_norm2();
         std::cout << n_cells << " " << norm << std::endl;
         CHECK(norm == Approx(0.2101423661).margin(1e-5));
@@ -369,7 +415,7 @@ TEST_CASE("Transport 1D fdm solver", "[transport1-fdm]") {
         double dt1 = 1e-3;
         size_t n_cells1 = 100;
         ThetaScheme_FullPreconditioner<Limiter::MINMOD> worker(n_cells1, dt1, 0.5, test);
-        compute(worker, "transport1");
+        compute(worker, "transport1", save_dt, tend);
         double norm = worker.compute_norm2();
         std::cout << n_cells << " " << norm << std::endl;
         CHECK(norm == Approx(0.0235738243).margin(1e-5));
