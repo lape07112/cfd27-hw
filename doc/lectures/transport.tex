@@ -58,6 +58,7 @@
 и имеет первый порядок точности.
 
 \subsubsubsection{Неявная схема}
+\label{sec:transport_tvd_implicit}
 
 Выбрав разность назад из выражения \eqref{eq:nonstat_dt_appr}
 полудискретизованная схема для уравнения \eqref{eq:nonstat_common} примет вид
@@ -236,7 +237,7 @@ b_i =
 \subsubsection{Схемы Рунге-Кутта}
 TODO
 
-\subsection{Устойчивость расчётных схем}
+\subsection{Устойчивость и монотонность расчётных схем}
 \label{sec:stability_analysis}
 
 \subsubsection{Дискретизация по времени как итерационный процесс}
@@ -343,7 +344,7 @@ std::cout << u << std::endl;
 появляются на 324-ой итерации,
 а при переключении на работу в числах одинарной точности `float` -- уже на 46-ой.
 
-\subsection{Монотонность расчётных схем}
+\subsubsection{Монотонность расчётных схем}
 
 Будем называть расчётную схему монотонной, если при продвижении по временным шагам
 численная схема не способствует образованию новых экстремумов и не усиливает уже существующие.
@@ -431,12 +432,13 @@ std::cout << u << std::endl;
 \label{sec:tvd_1d}
 
 \subsubsection{Схемы первого и второго порядка точности}
+\label{sec:tvd_1d_scheme}
 Рассмотрим уравнение переноса в одномерной постановке
 
-\begin{equation*}
+\begin{equation}
 \label{eq:tvd_transport}
 \dfr{u}{t} + U\dfr{u}{x} = 0
-\end{equation*}
+\end{equation}
 Все дальнейшие выкладки будем приводить исходя из условия положительности скорости переноса $U > 0$.
 
 Рассмотрим два вида пространственной аппроксимации конвективного слагаемого на равномерной сетке: схемой против потока и симметричной схемой
@@ -516,6 +518,7 @@ $$c_{i-\sfrac12} = \frac{U}{2h}, \quad c_{i+\sfrac12} = -\frac{U}{2h}.$$
 Последнее утверждение -- есть теорема Годунова.
 
 \subsubsection{Нелинейные TVD схемы}
+\label{sec:nonlinear_tvd_schemes}
 Для того, чтобы преодолеть это ограничение, будем строить нелинейные схемы.
 Общая идея построения таких схем состоит в том, чтобы выбрать такую $\Phi$,
 при которой второе слагаемое равенства \cref{eq:tvd_phi_condition1} можно
@@ -550,7 +553,7 @@ r_i = \frac{u_i - u_{i-1}}{u_{i+1} - u_{i}}
 \begin{equation*}
 \Phi'_{i+\sfrac12} = \frac{\Phi(r_i)}{r_i}
 \end{equation*}
-а неравенство $\cref{eq:tvd_phi_condition4}$
+а неравенство $\cref{eq:tvd_phi_condition3}$
 перепишется в виде
 \begin{equation*}
 \label{eq:tvd_phi_condition5}
@@ -579,7 +582,7 @@ r_i = \frac{u_i - u_{i-1}}{u_{i+1} - u_{i}}
 Далее проанализируем конкретные схемы дискретизации по времени
 на основе условия монотонности \cref{eq:nonstat_impl_monotonicity_condition}.
 \subsubsubsection{Явная схема}
-\label{sec:nonstat_explicit_tvd}
+\label{sec:nonstat_nonlinear_explicit_tvd}
 Распишем схему \cref{eq:tvd_phi_condition1_alt}
 в явном виде, введя обозначения для числа Куранта $c = U\dt / h > 0$:
 \begin{equation*}
@@ -616,7 +619,7 @@ r_i = \frac{u_i - u_{i-1}}{u_{i+1} - u_{i}}
 Для чисто неявной схемы ($\theta=1$) второе свойство также всегда справедливо.
 Таким образом, чисто неявная схема не накладывает дополнительных ограничений на выбор числа Куранта и $\Phi$.
 
-В случае $\theta < 1$ доказательство второго свойства проводится аналогично процедуре из \secref{sec:nonstat_explicit_tvd}:
+В случае $\theta < 1$ доказательство второго свойства проводится аналогично процедуре из \secref{sec:nonstat_nonlinear_explicit_tvd}:
 \begin{equation*}
 \Phi(r) \le 2 \frac{1 - c(1 - \theta)}{c (1 - \theta)} r.
 \end{equation*}
@@ -650,6 +653,7 @@ f_{i + \sfrac12} = -Uu_{i+1} - \frac{U}{2} \Phi\left(\frac{u_{i+1} - u_{i}}{u_{i
 а остальное достроить согласно симметрии.
 
 \subsubsubsection{TVD-ограничители}
+\label{sec:transport_tvd_limiters}
 Теперь воспользуемся полученными условиями для построения
 корректных симметричных ограничителей $\Phi(r)$, корректных для всех двухслойных схем:
 \begin{itemize}
@@ -764,6 +768,7 @@ k_{i,i-1} = \frac{U}{2h}\left(2 - \Phi(r_{i-1})\right), \quad
 k_{i,i+1} = \frac{U}{2h}\left(- \Phi(r_i)\right).
 \end{equation}
 \subsubsubsection{Коррекция поправки}
+\label{sec:transport_defect_correction}
 Для решения уравнения \cref{eq:tvd_snae} запишем 
 двухслойный итерационный процесс с предобуславливателем.
 Для этого введём невязку $r^n = b - \mat A(u^n) u^n$ и поправку $\delta^{n+1} = u^{n+1} - u^{n}$.
@@ -778,7 +783,7 @@ $\mat B$, который должен быть похож по свойства�
 
 \subsubsubsection{Простая линеаризация}
 \label{sec:tvd_simple_linearization_algo}
-Простейшим выбором такого предобуславливателя является значение матрицы левой части с предыдущего итерационного слоя:
+Очевидным выбором такого предобуславливателя является значение матрицы левой части с предыдущего итерационного слоя:
 \begin{equation*}
 \mat B^{n+1} = \mat A(u^{n}).
 \end{equation*}
@@ -792,7 +797,7 @@ $\mat B$, который должен быть похож по свойства�
 \item Если норма невязки меньше заданной погрешности $\|r^n\| < \epsilon$, выйти из итерационного процесса;
 \item \label{step:tvd_lin_7} Решить СЛАУ $\mat A (u^n) \delta = r^n$ и определить поправку на текущем итерационном слое;
 \item Определить значение $u$ на следующем итерационном слое: $u^{n+1} = u^{n} + \delta$;
-\item Инкрементировать индекс итерации $n\leftarrow n+1$ и перейти на шаг \ref{step:tvd_lin_4}.
+\item Инкрементировать номер итерации $n\leftarrow n+1$ и перейти на шаг \ref{step:tvd_lin_4}.
 \end{enumerate}
 Недостатком этого итерационного процесса является необходимость на каждой 
 итерации собирать матрицу левой части $\mat A$ и инициализировать её решатель на шаге \ref{step:tvd_lin_7}.
@@ -831,7 +836,7 @@ f^a_{i,i+1} = \frac{U}{2h}\left(-\Phi(r_i)\right).
 \item Если норма невязки меньше заданной погрешности $\|r^n\| < \epsilon$, выйти из итерационного процесса;
 \item \label{step:tvd_upw_6} Решить СЛАУ $\mat B \delta = r^n$ и определить поправку на текущем итерационном слое;
 \item Определить значение $u$ на следующем итерационном слое: $u^{n+1} = u^{n} + \delta$;
-\item Инкрементировать индекс итерации $n\leftarrow n+1$ и перейти на шаг \ref{step:tvd_upw_4}.
+\item Инкрементировать номер итерации $n\leftarrow n+1$ и перейти на шаг \ref{step:tvd_upw_4}.
 \end{enumerate}
 В этом случае полный оператор переноса $\mat K(u)$ 
 используется только для вычисления невязки на шаге \ref{step:tvd_upw_4}.
@@ -843,13 +848,877 @@ f^a_{i,i+1} = \frac{U}{2h}\left(-\Phi(r_i)\right).
 Достаточно сбить невязку решения СЛАУ на 2--3 порядка. Для этого подойдёт
 простой итерационный решатель, не требующий дорогой инициализации, например метод Зейделя (\secref{sec:sae_seidel}) или SOR (\secref{sec:sae_sor}).
 
-\subsection{TVD-схемы для неструктурированных конечнообъёмных сеток}
+\subsection{Ограничение потока для нелинейного уравнения переноса}
+\subsubsection{Автономный поток}
+\label{sec:transport_fu}
+Рассмотрим одномерное уравнение с нелинейным автономным (зависящим только от переносимого скаляра $u$, но не от координаты $x$) потоком $F(u)$:
+\begin{equation*}
+\dfr{u}{t} + \frac{dF(u)}{dx} = 0.
+\end{equation*}
+Чтобы привести это уравнение к виду \cref{eq:tvd_transport} распишем сложную производную
+\begin{equation}
+\label{eq:transport_Fu}
+\dfr{u}{t} + a(u)\dfr{u}{x} = 0, \qquad a(u) = \dfr{F(u)}{u},
+\end{equation}
+где $a(u)$ -- непостоянная скорость переноса.
+\subsubsubsection{Невозрастание экстремумов}
+\label{sec:transprot_extremum_fu}
+Такое уравнение также подчиняется принципу невозрастания экстремумов, а значит к нему применимы схемы LED.
+Действительно, определим точку максимума $u$ в некоторый момент времени $t$ в некоторой координате $x_{max}$:
+\begin{equation*}
+M(t) = \max_x(u(x, t)) = u(x_{max}(t), t)
+\end{equation*}
+Будем следить за изменением максимума во времени:
+\begin{equation*}
+\frac{d M(t)}{dt} = \left.\dfr{u(x, t)}{t}\right|_{x=x_{max}} + \left.\dfr{u(x, t)}{x} \right|_{x=x_{max}} \dfr{x_{max}}{t}.
+\end{equation*}
+Пусть решение $u$ гладкое. Тогда в точке экстремума $\dsfr{u}{x} = 0$.
+Поэтому второе слагаемое в предыдущем выражении обнуляется.
+Для вычисления первого слагаемого, воспользуемся исходным уравнением, разложив сложную производную
+\cref{eq:transport_Fu}:
+\begin{equation*}
+\left.\dfr{u(x, t)}{t}\right|_{x=x_{max}} = -\left.a \dfr{u(x, t)}{x} \right|_{x=x_{max}}.
+\end{equation*}
+То есть на гладком решении оно также равно нулю. Таким образом, при гладком поведении $u$ значения экстремумов не изменяются,
+а только перемещаются в пространстве:
+\begin{equation*}
+\frac{dM}{dt} = 0.
+\end{equation*}
+
+Если решение $u$ терпит разрыв в точке $x_{max}$, то производной $\dsfr{u}{x}$ в этой точке не существует.
+Переформулируем исходную задачу, добавив вязкость с положительным коэффициентом $\eps \rightarrow 0$.
+\begin{equation*}
+\dfr{u}{t} + a\dfr{u}{x} = \eps \dfrq{u}{x}.
+\end{equation*}
+Учтём, что в точке максимума $\dsfrq{u}{x} < 0$.
+Повторяя аналогичные рассуждения получим
+\begin{equation*}
+\frac{d M}{dt} = \eps \dfrq{u}{x} < 0.
+\end{equation*}
+То есть максимум не растёт даже в случае наличия разрывов в решении.
+
+\subsubsubsection{Однонаправленное течение}
+\label{sec:transport_nonlinear_oneside}
+При выводе численной схемы для линейного уравнения
+в \secref{sec:tvd_1d_scheme} мы
+использовали положительный знак скорости переноса ($U>0$) при
+построении потока низкого порядка $f^L$ и индикатора гладкости $r$.
+В случае нелинейной $F(u)$ знак потока в общем случае неопределён.
+Тем не менее на практике часто встречаются задачи, в которых
+направление потока не меняет знак.
+Для таких случаев логика выбора противопотокового направления очевидна.
+
+Пусть скорость переноса во всей области $a(u) \geq 0$. Тогда по аналогии с
+\cref{eq:tvd_fhl} потоки высокого и низкого порядка можно записать как
+\begin{align*}
+& f^L_{i+\sfrac12} = F(u_{i}), \\
+& f^H_{i+\sfrac12} = \frac{F(u_{i}) + F(u_{i+1})}{2}.
+\end{align*}
+Общий поток примет вид
+\begin{equation}
+\label{eq:transport_nonlinear_flow}
+f_{i+\sfrac12} = F(u_{i}) + \frac{\Phi_{i+\sfrac12}}{2}\left( F(u_{i+1}) - F(u_{i}) \right)
+\end{equation}
+
+\paragraph{Построение ограничителя}
+Для того, чтобы использовать ту же логику построения ограничителей $\Phi$,
+которая была использована для линейного уравнения переноса, произведём линеаризацию
+потоков в слагаемом для поправки:
+\begin{equation*}
+f_{i+\sfrac12} = F(u_{i}) + \frac{\Phi_{i+\sfrac12} a_{i+\sfrac12}}{2}\left(u_{i+1} - u_{i}\right),
+\qquad
+a_{i+\sfrac12} = \frac{F(u_{i+1}) - F(u_i)}{u_{i+1} - u_{i}}.
+\end{equation*}
+Используя последнее выражение запишем конечные разности в полудискретизованной схеме \cref{eq:tvd_appr_with_f}:
+\begin{equation*}
+\frac{f_{i-\sfrac12} - f_{i+\sfrac12}}{h} =
+\frac{F(u_{i-1}) - F(u_{i})}{h} +
+\frac{\Phi_{i-\sfrac12} a_{i-\sfrac12}}{2h}\left(u_{i} - u_{i-1}\right) -
+\frac{\Phi_{i+\sfrac12} a_{i+\sfrac12}}{2h}\left(u_{i+1} - u_{i}\right).
+\end{equation*}
+Далее распишем первое слагаемое как сложную производную
+\begin{equation*}
+\frac{F(u_{i-1}) - F(u_{i})}{h} = a_{i-\sfrac12} \frac{u_{i-1} - u_{i}}{h}.
+\end{equation*}
+Тогда конечная разность примет вид
+\begin{equation*}
+\frac{f_{i-\sfrac12} - f_{i+\sfrac12}}{h} =
+\frac{a_{i-\sfrac12}}{2h} (2 - \Phi_{i-\sfrac12} )\left(u_{i-1} - u_{i}\right) -
+\frac{a_{i+\sfrac12}}{2h} \Phi_{i+\sfrac12} \left(u_{i+1} - u_{i}\right).
+\end{equation*}
+Определим ограничитель $\Phi$ по аналогии c \secref{sec:nonlinear_tvd_schemes}
+\begin{equation*}
+\Phi_{i+\sfrac12} = \Phi(r_i), \quad
+r_i = \frac{u_i - u_{i-1}}{u_{i+1} - u_{i}}, \quad
+-\Phi(r_i)\left(u_{i+1} - u_{i}\right) = \frac{\Phi(r_i)}{r_i}\left(u_{i-1} - u_{i}\right)
+\end{equation*}
+где индикатор гладкости $r$ определён из условия положительности скорости переноса $a$,
+и перепишем последнее выражение как
+\begin{equation*}
+\frac{f_{i-\sfrac12} - f_{i+\sfrac12}}{h} =
+\frac{1}{2h} \left( a_{i-\sfrac12}\left(2 - \Phi(r_{i-1})\right) + a_{i+\sfrac12}\frac{\Phi(r_i)}{r_i}\right)\left(u_{i-1} - u_{i}\right).
+\end{equation*}
+Для выполнения критерия монотонности Хартена \cref{eq:nonstat_harten_conditions} необходимо, чтобы выражение в скобках было положительно.
+Поскольку $a\geq 0$, то условие монотонности примет вид $0 \le \Phi \le 2$.
+
+Используя свойства построенного ограничителя, можно переписать определение потока
+\cref{eq:transport_nonlinear_flow}
+с использованием понятия искусcтвенной численной вязкости $\nu^{upw}$
+\begin{align}
+& \label{eq:transport_nonlinear_oneside}
+f^{upw}_{i+\sfrac12} = \frac{F(u_i) + F(u_{i+1})}{2} - \frac{\nu^{upw}_{i+\sfrac12}}{2}\left(u_{i+1} - u_{i}\right),
+\\ & \nonumber
+\nu^{upw}_{i+\sfrac12} = a(1 - \Phi(r_i)).
+\end{align}
+В точках с гладким решением $\Phi = 1$ искусcтвенная вязкость равна нулю и схема работает со вторым порядком аппроксимации.
+В экстремумах $\Phi = 0$ и вязкость достигает своего наибольшего значения, подавляя рост экстремума.
+
+\paragraph{Устойчивость схем дискретизации}
+Теперь проведём анализ дополнительных условий устойчивости на шаг по времени.
+
+Для явных схем по аналогии с \secref{sec:nonstat_explicit_tvd} запишем разностную схему в виде
+\begin{align*}
+& \hat u_i = (1 - D_i) u_i + D_i u_{i-1}, \\
+& D_i = \frac{\dt}{2h} \left( a_{i-\sfrac12}\left(2 - \Phi(r_{i-1})\right) + a_{i+\sfrac12}\frac{\Phi(r_i)}{r_i}\right).
+\end{align*}
+Выше было показано, что коэффициент $D_i$ неотрицателен.
+Тогда для того, чтобы все множители этой разностной схемы были неотрицательны (критерий \cref{eq:nonstat_monotonicity_condition})
+нужно показать, что $D_i \leq 1$.
+Наложим на ограничитель условие диаграммы Свиби: $0\leq \Phi(r) \leq 2r$.
+Тогда можно оценить каждое из слагаемых, входящих в $D_i$:
+\begin{align*}
+a_{i-\sfrac12}\left(2 - \Phi(r_{i-1})\right) &\leq 2a_{i-\sfrac12}\\
+a_{i+\sfrac12}\frac{\Phi(r_i)}{r_i} &\leq 2a_{i+\sfrac12}.
+\end{align*}
+Оценим скорость переноса сверху
+\begin{equation*}
+a \leq \alpha = \max_i |F'(u_i)|
+\end{equation*}
+Тогда
+\begin{equation*}
+D_i \leq \frac{\dt}{h}\left(
+a_{i-\sfrac12}
++
+a_{i+\sfrac12}
+\right)
+\leq  2 \frac{\dt \alpha}{h}.
+\end{equation*}
+и условие устойчивости для явной схемы примет вид
+\begin{equation*}
+\frac{\dt \alpha}{h} \leq \frac12.
+\end{equation*}
+Следуя процедуре \secref{sec:transport_tvd_explicit} для схемы Кранка--Николсон
+аналогичное условие примет вид
+\begin{equation*}
+\frac{\dt \alpha}{h} \leq 1,
+\end{equation*}
+а неявная схема не будет накладывать дополнительных ограничений.
+
+\subsubsubsection{Глобальное расщепление разнонаправленного потока}
+\label{sec:transport_LF_decouple}
+Теперь рассмотрим такие задачи, в которых скорость переноса в области расчёта меняет знак.
+Главная сложность для этого случая состоит в том, что нельзя
+очевидным образом определить направление против потока
+на таких гранях $i+\sfrac12$, скорости по две стороны от которых 
+имеют разные знаки. Можно выделить два варианта:
+\begin{itemize}
+\item $a_{i} > 0$, $a_{i+1} < 0$ -- скачок уплотнения,
+\item $a_{i} < 0$, $a_{i+1} > 0$ -- скачок разрежения.
+\end{itemize}
+
+Чтобы избавиться от неявной зависимости от знака скорости переноса
+применим глобальное расщепление Лакса--Фридрихса:
+\begin{equation}
+\label{eq:transport_Fu_decouple}
+F(u) = F^+(u) + F^{-}(u), \quad
+F^\pm(u) = \frac12\left(F(u) \pm \alpha u\right), \qquad
+\alpha = \max_{u} |F'(u)|.
+\end{equation}
+Очевидно, что в этом случае скорости переноса $a^+ = \dsfr{F^+}{u} \ge 0$, $a^- = \dsfr{F^-}{u} \le 0$,
+то есть первое слагаемое разложения \cref{eq:transport_Fu_decouple} не убывает, а второе не возрастает.
+
+Теперь запишем полудискретизованную схему
+для \cref{eq:transport_Fu} по аналогии с \cref{eq:tvd_appr_with_f}:
+\begin{equation}
+\label{eq:transport_fu_fd}
+\dfr{u}{t} =
+\frac{f^+_{i-\sfrac12} - f^+_{i+\sfrac12}}{h}
++\frac{f^-_{i-\sfrac12} - f^-_{i+\sfrac12}}{h},
+\end{equation}
+где ограниченные потоки $f$ имеют вид (по аналогии с \cref{eq:tvd_f}):
+\begin{align*}
+&
+f^+_{i+\sfrac12} = F^+(u_i) + \frac{\Phi^+_{i+\sfrac12} a^+_{i+\sfrac12}}{2}\left(u_{i+1} - u_{i}\right), \\
+&
+f^-_{i+\sfrac12} = F^-(u_{i+1}) - \frac{\Phi^-_{i+\sfrac12} a^-_{i+\sfrac12}}{2}\left(u_{i+1} - u_{i}\right).
+\end{align*}
+
+\paragraph{Построение ограничителя}
+Распишем конечные разности
+из правой части выражения \cref{eq:transport_fu_fd}.
+Для первого слагаемого $f^+$ выполняется $a^+_{i+\sfrac12} \geq 0$.
+Повторяя последовательность рассуждений из \secref{sec:transport_nonlinear_oneside} запишем
+\begin{equation}
+\label{eq:transport_fplus}
+\frac{f^+_{i-\sfrac12} - f^+_{i+\sfrac12}}{h} =
+\frac{1}{2h} \left( a^+_{i-\sfrac12}\left(2 - \Phi(r^+_{i-1})\right) + a^+_{i+\sfrac12}\frac{\Phi(r^+_i)}{r^+_i}\right)\left(u_{i-1} - u_{i}\right).
+\quad
+r^+_i = \frac{u_i - u_{i-1}}{u_{i+1} - u_{i}}.
+\end{equation}
+Для выполнения критерия монотонности Хартена \cref{eq:nonstat_harten_conditions} необходимо, чтобы выражение в скобках было положительно.
+Поскольку $a^+\geq 0$ по построению, то условие монотонности примет вид $0 \le \Phi \le 2$.
+
+Такая же процедура может быть проделана для второй конечной разности из \cref{eq:transport_fu_fd}:
+\begin{equation*}
+\frac{f^-_{i-\sfrac12} - f^-_{i+\sfrac12}}{h} =
+\frac{F^-(u_{i}) - F^-(u_{i+1})}{h} -
+\frac{\Phi^-_{i-\sfrac12} a^-_{i-\sfrac12}}{2h}\left(u_{i} - u_{i-1}\right) +
+\frac{\Phi^-_{i+\sfrac12} a^-_{i+\sfrac12}}{2h}\left(u_{i+1} - u_{i}\right).
+\end{equation*}
+\begin{equation*}
+\frac{F^-(u_{i}) - F^-(u_{i+1})}{h} = -a^-_{i+\sfrac12} \frac{u_{i+1} - u_{i}}{h}.
+\end{equation*}
+\begin{equation*}
+\frac{f^-_{i-\sfrac12} - f^-_{i+\sfrac12}}{h} =
+-\frac{\Phi^-_{i-\sfrac12} a^-_{i-\sfrac12}}{2h}\left(u_{i} - u_{i-1}\right) -
+\frac{a^-_{i+\sfrac12}}{2h}\left(2 - \Phi^-_{i+\sfrac12}\right)\left(u_{i+1} - u_{i}\right).
+\end{equation*}
+\begin{equation*}
+\Phi^-_{i-\sfrac12} = \Phi(r^-_i), \quad
+r^-_i = \frac{u_i - u_{i+1}}{u_{i-1} - u_{i}}, \quad
+-\Phi(r^-_i)\left(u_{i-1} - u_{i}\right) = \frac{\Phi(r^-_i)}{r^-_i}\left(u_{i+1} - u_{i}\right)
+\end{equation*}
+\begin{equation}
+\label{eq:transport_fminus}
+\frac{f^-_{i-\sfrac12} - f^-_{i+\sfrac12}}{h} =
+\frac{1}{2h} \left( -a^-_{i+\sfrac12}\left(2 - \Phi(r^-_{i+1})\right) - a^-_{i-\sfrac12}\frac{\Phi(r^-_i)}{r^-_i}\right)\left(u_{i+1} - u_{i}\right).
+\end{equation}
+Тут напротив, $a^- \le 0$, и условие монотонности по Хартену примет тот же вид $0 \le \Phi \le 2$.
+
+\paragraph{Устойчивость схем дискретизации по времени}
+Теперь проведём анализ дополнительных условий устойчивости на шаг по времени.
+
+Для явных схем по аналогии с \secref{sec:transport_tvd_explicit} запишем разностную схему в виде
+\begin{align}
+& \nonumber 
+\hat u_i = (1 - D_i - C_i) u_i + D_i u_{i-1} + C_i u_{i+1}, \\
+& \label{eq:transport_cd_fu}
+D_i = \frac{\dt}{2h} \left( a^+_{i-\sfrac12}\left(2 - \Phi(r^+_{i-1})\right) + a^+_{i+\sfrac12}\frac{\Phi(r^+_i)}{r^+_i}\right), \\
+& \nonumber
+C_i = \frac{\dt}{2h} \left( -a^-_{i+\sfrac12}\left(2 - \Phi(r^-_{i+1})\right) - a^-_{i-\sfrac12}\frac{\Phi(r^-_i)}{r^-_i}\right).
+\end{align}
+Выше было показано, что коэффициенты $D_i$, $C_i$ неотрицательны.
+Тогда для того, чтобы все множители этой разностной схемы были неотрицательны (критерий \cref{eq:nonstat_monotonicity_condition})
+нужно показать, что $D_i + C_i \leq 1$.
+Наложим на ограничитель условие диаграммы Свиби: $0\leq \Phi(r) \leq 2r$.
+Тогда можно оценить каждое из слагаемых, входящих в $D_i$, $C_i$:
+\begin{align*}
+a^+_{i-\sfrac12}\left(2 - \Phi(r^+_{i-1})\right) &\leq 2a^+_{i-\sfrac12}\\
+a^+_{i+\sfrac12}\frac{\Phi(r^+_i)}{r^+_i} &\leq 2a^+_{i+\sfrac12}\\
+-a^-_{i+\sfrac12}\left(2 - \Phi(r^-_{i+1})\right) &\leq -2a^-_{i+\sfrac12}\\
+- a^-_{i-\sfrac12}\frac{\Phi(r^-_i)}{r^-_i} &\leq -2a^-_{i-\sfrac12}
+\end{align*}
+Дополнительно учтём, что по построению \cref{eq:transport_Fu_decouple} справедливо:
+\begin{equation*}
+a^+ -a^- = \alpha
+\end{equation*}
+Тогда
+\begin{equation*}
+D_i + C_i \leq \frac{\dt}{h}\left(
+a^+_{i-\sfrac12} - a^-_{i-\sfrac12}
++
+a^+_{i+\sfrac12} - a^-_{i+\sfrac12}
+\right)
+= 2 \frac{\dt \alpha}{h}.
+\end{equation*}
+Таким образом, условия устойчивости для потока Лакса--Фридрихса
+не отличаются от условий устойчивости однонаправленного потока.
+Для явной схемы получим
+\begin{equation*}
+\frac{\dt \alpha}{h} \leq \frac12,
+\end{equation*}
+а для схемы Кранка--Николсон
+\begin{equation*}
+\frac{\dt \alpha}{h} \leq 1.
+\end{equation*}
+Неявная схема остаётся безусловно устойчивой.
+
+\paragraph{Оценка численной вязкости}
+Суммарный поток Лакса--Фридрихса через грань $i+\sfrac12$ с учётом 
+\cref{eq:transport_Fu_decouple} может быть представлен в виде
+\begin{align}
+& \label{eq:transport_LF_flow}
+f^{LF}_{i+\sfrac12} = f^+_{i+\sfrac12} + f^-_{i+\sfrac12} =
+\frac{F(u_i) +F(u_{i+1})}{2} -\frac{\nu^{LF}_{i+\sfrac12}}{2} \left(u_{i+1} - u_{i}\right), \\
+& \nonumber
+\nu^{LF}_{i+\sfrac12} = 
+\frac{a_{i+\sfrac12}}{2}\left(\Phi(r^-_{i+1}) - \Phi(r^+_i)\right) + \frac{\alpha}{2}\left(2 - \Phi(r^+_i) - \Phi(r^-_{i+1})\right).
+\end{align}
+
+Теперь сравним значения искуcственной вязкости $\nu$ для однонаправленной схемы \cref{eq:transport_nonlinear_oneside}
+и схемы Лакса--Фридрихса \cref{eq:transport_LF_flow}.
+Рассмотрим точку экстремума. В этой точке согласно приниципу построения ограничителя $\Phi = 0$.
+Запишем численные вязкости однонаправленной схемы и схемы Лакса--Фридрихса:
+$\nu^{LF} = \alpha$, $\nu^{upw} = a$.
+По построению \cref{eq:transport_Fu_decouple} $a \leq \alpha$.
+При этом равенство достигается только в точке глобального максимума скорости.
+То есть схема Лакса--Фридрихса оказывается более диссипативной при обработке экстремумов.
+
+\subsubsubsection{Локальное расщепление потока}
+Как было показано выше, глобальное расщепление Лакса--Фридрихса \cref{eq:transport_Fu_decouple}
+вносит избыточную численную вязкость $\nu^{LF} = \alpha$ на участках с малой локальной скоростью переноса ($|a| \ll \alpha$),
+а также искажает гладкие профили за счёт появления антидиффузии ($\nu^{LF} = -\alpha$ при $\Phi = 1$).
+Чтобы снизить диссипацию схемы, сохранив при этом возможность корректно обрабатывать смену знака скорости,
+параметр расщепления $\alpha$ определяют локально для каждой грани $i+\sfrac12$:
+\begin{equation}
+\label{eq:transport_local_decouple}
+F^\pm_{i+\sfrac12}(u) = \frac{1}{2}\left(F(u) \pm \alpha_{i+\sfrac12} u\right).
+\end{equation}
+Поскольку на фиксированной грани $i+\sfrac12$ выполняется тождество $F^+_{i+\sfrac12} + F^-_{i+\sfrac12} = F$,
+схема остаётся строго консервативной.
+Более того, на каждой грани сохраняется соотношение $a^+_{i+\sfrac12} - a^-_{i+\sfrac12} = \alpha_{i+\sfrac12}$,
+поэтому весь вывод условий TVD ($0 \le \Phi \le 2$) и критериев устойчивости дискретизации по времени
+из \secref{sec:transport_LF_decouple}
+остаётся полностью справедливым при замене глобальной константы $\alpha$ на $\alpha_{max}$:
+\begin{align*}
+&
+\alpha_{\max} = \max_i (\alpha_{i+\sfrac12}),
+\\ &
+\frac{\dt \alpha_{max}}{h} \le \frac12, \qquad \text{для схемы против потока},
+\\ &
+\frac{\dt \alpha_{max}}{h} \le 1,  \qquad \text{для схемы Кранка--Николсон}.
+\end{align*}
+Поток и численная вязкость схем с локальным расщеплением по аналогии с \cref{eq:transport_LF_flow} принимает вид:
+\begin{align}
+& \label{eq:transport_local_flow}
+f_{i+\sfrac12} = f^+_{i+\sfrac12} + f^-_{i+\sfrac12} =
+\frac{F(u_i) +F(u_{i+1})}{2} -\frac{\nu_{i+\sfrac12}}{2} \left(u_{i+1} - u_{i}\right), \\
+& \nonumber
+\nu_{i+\sfrac12} = 
+\frac{a_{i+\sfrac12}}{2}\left(\Phi(r^-_{i+1}) - \Phi(r^+_i)\right) + \frac{\alpha_{i+\sfrac12}}{2}\left(2 - \Phi(r^+_i) - \Phi(r^-_{i+1})\right).
+\end{align}
+Конкретный вид схемы определяется способом выбора локального коэффициента расщепления $\alpha_{i+\sfrac12}$.
+
+\paragraph{Схема Русанова}
+В схеме Русанова (локального расщепления Лакса--Фридрихса) параметр $\alpha_{i+\sfrac12}$
+выбирается равным максимальной локальной характеристической скорости между значениями в инцидентных узлах:
+\begin{equation}
+\label{eq:transport_rusanov_alpha}
+\alpha^{R}_{i+\sfrac12} = \max_{u \in [u_i, u_{i+1}]}\left(\left|F'(u)\right|\right).
+\end{equation}
+Это гарантирует 
+$|a_{i+\sfrac12}| \le \alpha^{R}_{i+\sfrac12}$ и
+выполнение условий $a^+_{i+\sfrac12} \ge 0$ и $a^-_{i+\sfrac12} \le 0$ на всех гранях сетки.
+
+Для выпуклых потоков (с монотонной производной $F'(u)$) согласно теореме Лагранжа 
+\begin{equation*}
+F'(u_i) \le
+a_{i+\sfrac12} = \frac{F(u_{i+1}) - F(u_i)}{u_{i+1} - u_i}
+\le F'(u_{i+1})
+\end{equation*}
+Поэтому коэффициент можно записать в виде
+\begin{equation*}
+\alpha^{R}_{i+\sfrac12} = \max\left(\left|F'(u_i)\right|, \, \left|F'(u_{i+1})\right|\right).
+\end{equation*}
+
+Проанализируем поток \cref{eq:transport_local_flow} с вязкостью \cref{eq:transport_rusanov_alpha}.
+В точках экстремума ($\Phi = 0$) вязкость равна $\nu^{R}_{i+\sfrac12} = \alpha^{R}_{i+\sfrac12} \le \alpha$,
+что существенно уменьшает размазывание фронтов в областях с малыми скоростями по сравнению с глобальным расщеплением,
+сохраняя при этом устойчивость и энтропийность на скачках разрежения ($a_i < 0 < a_{i+1}$).
+Тем не менее на ударных волнах ($a_{i+1} < 0 < a_i$) и гладких участках ($\Phi = 1$, где $\nu^R = -\alpha^R_{i+\sfrac12}$)
+схема Русанова всё ещё сохраняет избыточную диссипацию и антидиффузионную перекомпенсацию.
+
+\paragraph{Схема Роу}
+Чтобы полностью исключить избыточную численную вязкость на однонаправленных участках течения и скачках уплотнения,
+в схеме Роу коэффициент расщепления полагается равным модулю локальной разностной скорости:
+\begin{equation}
+\label{eq:transport_roe_alpha}
+\alpha^{Roe}_{i+\sfrac12} = \left|a_{i+\sfrac12}\right| = \left|\frac{F(u_{i+1}) - F(u_i)}{u_{i+1} - u_i}\right|.
+\end{equation}
+В этом случае в областях положительной скорости ($a_{i+\sfrac12} \ge 0$) имеем $\alpha_{i+\sfrac12} = a_{i+\sfrac12}$,
+откуда разностная скорость левой волны $a^-_{i+\sfrac12} = \frac{1}{2}(a_{i+\sfrac12} - \alpha_{i+\sfrac12}) = 0$,
+и отрицательная компонента потока полностью зануляется.
+Схема автоматически сводится к однонаправленной схеме \cref{eq:transport_nonlinear_oneside}
+с численной вязкостью $\nu^{\text{Roe}}_{i+\sfrac12} = |a_{i+\sfrac12}|(1 - \Phi)$ (и симметрично при $a_{i+\sfrac12} < 0$).
+В частности, на стоячем скачке уплотнения ($a_{i+\sfrac12} = 0$, $a_{i+1} < 0 < a_i$) численная вязкость обращается в ноль,
+что позволяет удерживать разрыв без размазывания.
+
+Однако в точках разрежения ($a_i < 0 < a_{i+1}$) разностная скорость $a_{i+\sfrac12}$ может обращаться в ноль,
+что при выборе \cref{eq:transport_roe_alpha} приводит к обнулению вязкости $\nu^{\text{Roe}}_{i+\sfrac12} = 0$ даже при $\Phi = 0$
+формированию нефизического скачка разрежения.
+Для устранения этого эффекта применяется энтропийная поправка Хартена--Хаймана:
+на гранях, где выполняется условие трансзвукового разрежения $a_i < 0 < a_{i+1}$,
+коэффициент $\alpha_{i+\sfrac12}$ вычисляется по формуле Русанова \cref{eq:transport_rusanov_alpha},
+а на всех остальных гранях -- по формуле Роу \cref{eq:transport_roe_alpha}:
+\begin{equation}
+\label{eq:transport_roe_harten}
+\alpha^{RHH}_{i+\sfrac12} = \begin{cases}
+\alpha^{R}_{i+\sfrac12} = \max_{u\in[u_i, u_{i+1}]}\left(\left|F'(u)\right|\right), & \text{если на $u\in[u_i, u_{i+1}]$ есть скачок разрежения}, \\
+\alpha^{Roe}_{i+\sfrac12} = \left|a_{i+\sfrac12}\right|, & \text{в остальных случаях.}
+\end{cases}
+\end{equation}
+Точное условие наличия скачка разрежения на отрезке эквивалентно условию:
+при переходе от \(u_{i}\) к \(u_{i+1}\) скорость \(F'(u)\) хоть раз пересекает ноль, меняя знак с минуса на плюс.
+В математической формулировке:
+\begin{equation*}
+\exists \,u^{*}\in \left[u_{i},u_{i+1}\right]:\quad F^{\prime }(u^{*})=0\quad \text{и}\quad (u_{i+1}-u_{i})\,F^{\prime \prime }(u^{*})>0.
+\end{equation*}
+Для выпуклого на отрезке $[u_i, u_{i+1}]$ потока ($F''(u) \geq 0$) условие упростится до
+\begin{equation*}
+\alpha^{RHH}_{i+\sfrac12} = \begin{cases}
+\alpha^{R}_{i+\sfrac12} = \max\left(\left|F'(u_i)\right|, \left|F'(u_{i+1}\right|\right), & \text{если } F'(u_i) < 0 < F'(u_{i+1}), \\
+\alpha^{Roe}_{i+\sfrac12} = \left|a_{i+\sfrac12}\right|, & \text{в остальных случаях.}
+\end{cases}
+\end{equation*}
+
+\subsubsection{Неавтономный поток}
+Теперь рассмотрим уравнение, в котором поток явно зависит не только от переносимого поля, но и от координаты:
+\begin{equation}
+\label{eq:transport_fux}
+\dfr{u}{t} + \frac{dF(u, x)}{dx} = 0.
+\end{equation}
+Простейшим примером такого уравнения является перенос скалярного поля заданной непостоянной скоростью: $F(u, x) = U(x) u$.
+
+\subsubsubsection{Поведение экстремума}
+\label{sec:transport_nonlinear_extremum}
+Проведём анализ поведения точки максимума, аналогичный анализу из \secref{sec:transprot_extremum_fu}.
+Распишем сложную производую в \cref{eq:transport_fux}:
+\begin{equation}
+\label{eq:transport_fux_docoupled}
+\dfr{u}{t} + \dfr{F(u, x)}{u}\dfr{u}{x} = -\dfr{F(u, x)}{x}.
+\end{equation}
+Тогда в точке максимума можно записать
+\begin{equation*}
+\left.\dfr{u(x, t)}{t}\right|_{x=x_{max}} = -\left(\dfr{F(u, x)}{u} \dfr{u(x, t)}{x} + \dfr{F(u,x)}{x}\right)_{x=x_{max}}. 
+\end{equation*}
+Для гладких функций в точке экстремума $x=x_{max}: \, \dsfr{u}{x} = 0$.
+Поэтому изменение значения экстремума со временем примет вид
+\begin{equation*}
+\frac{d M(t)}{dt} = \left.\dfr{u(x, t)}{t}\right|_{x=x_{max}} + \left.\dfr{u(x, t)}{x} \right|_{x=x_{max}} \dfr{x_{max}}{t} = -\left.\dfr{F(u,x)}{x}\right|_{x=x_{max}}.
+\end{equation*}
+Для функций со скачком ввёдем диффузию с коэффициентом $\epsilon\rightarrow0$ и по аналогии получим
+\begin{equation*}
+\frac{d M(t)}{dt} = \epsilon \dfrq{u}{x} -\left.\dfr{F(u,x)}{x}\right|_{x=x_{max}}.
+\end{equation*}
+Для того, чтобы обеспечить невозрастание экстремумов необходимо обеспечить $\dsfr{F}{x} = 0$.
+В одномерном случае это приводит нас к случаю автономного потока $F(u, x) = F(u)$.
+Но в многомерном случае это условие запишется в виде $\nabla\cdot \vec F(u=\const, \vec x) = 0$.
+То есть поток может изменяться покоординатно, но должен оставаться бездивергентным.
+В гидродинамике это условие эквивалентно переносy скаляра несжимаемой жидкостью.
+Для таких случаев максимумы переносимого поля не растут, а значит
+вся теория, выведенная для автономного потока (\secref{sec:transport_fu}), остаётся валидной.
+
+В общем случае невозрастание экстремумов для произвольного потока $F$ не гарантировано.
+Значит для таких потоков схемы LED, построенные по критерию Хартена в форме \cref{eq:nonstat_harten_conditions},
+применять нельзя: экстремумы могут расти не только из-за численных осицлляций, но
+и по физическим причинам.
+
+\subsubsubsection{Обобщённый критерий Хартена}
+Сформулируем обобщённый критерий Хартена: пусть полудискретизованная схема может быть записана в виде
+\begin{equation}
+\label{eq:transport_harten_conditions_uni}
+\dfr{u_i}{t} = \sum_{k \neq i} c_{ik}(u_k - u_i) + s(u_i, x),
+\end{equation}
+где источник $s(u_i, x)$ -- произвольная нелинейная функция от значения в текущем узле, не зависящая
+от параметров дискретизации по пространству (то есть ограниченная при $h\rightarrow 0$.
+Если $c_{ij} \geq 0$, то такая схема не производит нефизичных осцилляций.
+Действительно, согласно первоначальному критерию Хартена
+\cref{eq:nonstat_harten_conditions} первое слагаемое не ведёт к росту экстремумов.
+Рост пиков возможен только от источникового слагаемого. То это слагаемое никак не зависит
+от шага по пространству, поэтому описывает только физичные процессы.
+
+Приведём уравнение \cref{eq:transport_fux}
+к виду \cref{eq:transport_harten_conditions_uni}.
+Проведём полудискретизацию по пространству полной производной по пространству в форме 
+\begin{equation*}
+\dfr{u_i}{t} = -\frac{f_{i+\sfrac12} - f_{i-\sfrac12}}{h}.
+\end{equation*}
+``Честной'' записью потоков второго порядка на гранях было бы $f_{i+\sfrac12} = F(u_{i+\sfrac12}, x_{i+\sfrac12})$.
+Далее приблизим этот поток по формуле \cref{eq:transport_local_flow}, заморозив аргумент $x_{i+\sfrac12}$:
+\begin{equation*}
+f_{i+\sfrac12} =
+\frac{F(u_i, x_{i+\sfrac12}) +F(u_{i+1}, x_{i+\sfrac12})}{2} -\frac{\nu_{i+\sfrac12}}{2} \left(u_{i+1} - u_{i}\right).
+\end{equation*}
+Подставляя в полудискретизованную схему получим:
+\begin{align*}
+\dfr{u_i}{t} =&
+\frac{F(u_{i-1}, x_{i-\sfrac12}) + F(u_i, x_{i-\sfrac12})}{2h} - \frac{F(u_i, x_{i+\sfrac12}) + F(u_{i+1}, x_{i+\sfrac12})}{2h} \\
+              & - \frac{\nu_{i-\sfrac12}}{2h}\left(u_i - u_{i-1}\right) + \frac{\nu_{i+\sfrac12}}{2h}\left(u_{i+1} - u_i\right).
+\end{align*}
+Прибавим и вычтем в первой дроби величину $\frac{F(u_i, x_{i-\sfrac12})}{2h}$, а во второй -- $\frac{F(u_i, x_{i+\sfrac12})}{2h}$:
+\begin{align*}
+\dfr{u_i}{t} &=
+\frac{F(u_{i-1}, x_{i-\sfrac12}) - F(u_i, x_{i-\sfrac12})}{2h}
+- \frac{F(u_{i+1}, x_{i+\sfrac12}) - F(u_i, x_{i+\sfrac12})}{2h} \\
+             &\quad - \frac{\nu_{i-\sfrac12}}{2h}\left(u_i - u_{i-1}\right)
+             + \frac{\nu_{i+\sfrac12}}{2h}\left(u_{i+1} - u_i\right)
+             - \frac{F(u_i, x_{i+\sfrac12}) - F(u_i, x_{i-\sfrac12})}{h}.
+\end{align*}
+Выразим разности потоков на гранях через разностные скорости
+\begin{equation*}
+a_{i + \sfrac12} = \frac{F(u_{i + 1}, x_{i + \sfrac12}) - F(u_i, x_{i + \sfrac12})}{u_{i + 1} - u_i}
+\end{equation*}
+и приведём подобные слагаемые:
+\begin{equation}
+\label{eq:transport_fux_harten_decomp}
+\dfr{u_i}{t} =
+\frac{a_{i-\sfrac12} + \nu_{i-\sfrac12}}{2h}\left(u_{i-1} - u_i\right)
++ \frac{\nu_{i+\sfrac12} - a_{i+\sfrac12}}{2h}\left(u_{i+1} - u_i\right)
+- \frac{F(u_i, x_{i+\sfrac12}) - F(u_i, x_{i-\sfrac12})}{h}.
+\end{equation}
+Подставляя выражение для численной вязкости $\nu_{i\pm\sfrac12}$ из \cref{eq:transport_local_flow}
+(и используя свойства ограничителя $\Phi$), первые два слагаемых в \cref{eq:transport_fux_harten_decomp}
+преобразуются к канонической форме Хартена \cref{eq:transport_harten_conditions_uni}:
+\begin{equation}
+\label{eq:transport_fux_final}
+\dfr{u_i}{t} = c_{i-\sfrac12}\left(u_{i-1} - u_i\right) + c_{i+\sfrac12}\left(u_{i+1} - u_i\right) + S_i(u_i),
+\end{equation}
+где коэффициенты $c_{i-\sfrac12} \ge 0$ и $c_{i + \sfrac12} \ge 0$ в точности совпадают с коэффициентами,
+полученными для автономного потока \cref{eq:transport_fplus,eq:transport_fminus},
+а последнее слагаемое
+\begin{equation*}
+S_i(u_i) = -\frac{F(u_i, x_{i+\sfrac12}) - F(u_i, x_{i-\sfrac12})}{h}
+\end{equation*}
+представляет собой дискретный аналог источникового члена $-\left.\frac{\partial F}{\partial x}\right|_{u=u_i}$.
+Если поток $F$ имеет непрерывную производную по пространству, то источник $S_i(u_i)$ ограничен и при $h\rightarrow0$ стремится к $\dsfr{F}{x}$.
+
+Отметим, что значения потоков на гранях $F(u_i, x_{i+\sfrac12})$ могут вычисляться точно, если эта функция задана аналитически.
+Если же значения доступны только в сеточных узлах, то может быть использована аппроксимации второго порядка:
+\begin{equation*}
+F(u_i, x_{i+\sfrac12}) \approx \frac{F(u_i, x_{i}) + F(u_i, x_{i+1})}{2}.
+\end{equation*}
+
+Таким образом, схемы с расщеплением могут быть без изменения использованы для неавтономных потоков и при выполнении соответствующих
+условий останутся монотонными (то есть неосциллирующими).
+
+\subsubsubsection{Определение коэффициентов расщепления}
+Ниже приведём правила вычисления коэффициентов расщепления $\alpha$ для рассмотренных ранее схем.
+
+\paragraph{Однонаправленный поток}
+В случае знакопостоянной скорости переноса ($a \ge 0$ или $a \le 0$ во всей расчётной области) достаточно положить
+\begin{equation}
+\label{eq:transport_nonlinear_alpha_upw}
+\alpha^{upw}_{i+\sfrac12} = \left|a_{i+\sfrac12}\right| = \left|\dfrac{F(u_{i+1}, x_{i+\sfrac12}) - F(u_{i}, x_{i+\sfrac12})}{u_{i+1} - u_{i}}\right|.
+\end{equation}
+При такой подстановке одна из расщеплённых компонент потока тождественно обнуляется (например, при $a \ge 0$ имеем $F^-_{i+\sfrac12} \equiv 0$),
+а выражение для численной вязкости в общей формуле расщепления автоматически переходит в однонаправленный вид \cref{eq:transport_nonlinear_oneside}:
+$\nu_{i+\sfrac12} = |a_{i+\sfrac12}|(1 - \Phi)$.
+Таким образом, однонаправленная схема является частным случаем схемы Роу \cref{eq:transport_nonlinear_alpha_RHH} при отсутствии точек смены знака скорости.
+
+
+\paragraph{Схема Лакса--Фридрихса}
+Запишем аналог коэффициента расщепления для глобальной схемы \cref{eq:transport_Fu_decouple}:
+\begin{equation}
+\label{eq:transport_nonlinear_alpha_LF}
+\alpha^{LF} = \max_{x} \left|\dfr{F(u(x), x)}{u}\right|.
+\end{equation}
+Данный выбор обеспечивает выполнение условий $a^+_{i+\sfrac12} \ge 0$ и $a^-_{i+\sfrac12} \le 0$ во всей расчётной области, однако, как и в автономном случае, приводит к избыточной численной диссипации в областях с малой локальной скоростью переноса.
+
+\paragraph{Схема Русанова}
+Для локальной схемы из \cref{eq:transport_rusanov_alpha} коэффициент расщепления вычисляется с замороженной на грани координатой $x_{i+\sfrac12}$:
+\begin{equation}
+\label{eq:transport_nonlinear_alpha_R}
+\alpha^{R}_{i+\sfrac12} = \max_{u \in [u_i, u_{i+1}]}\left|\dfr{F(u, x_{i+\sfrac12})}{u}\right|.
+\end{equation}
+Для выпуклых по $u$ потоков максимум достигается на концах отрезка, а при сеточном задании потока через полусумму соседних узлов выражение упрощается до:
+\begin{equation*}
+\alpha^{R}_{i+\sfrac12} = \max\left(\left|\dfr{F(u_i, x_i)}{u}\right|, \, \left|\dfr{F(u_{i+1}, x_{i+1})}{u}\right|\right).
+\end{equation*}
+Такой выбор гарантирует неотрицательность коэффициентов монотонной части конвективного оператора при снижении диссипации на участках с малыми скоростями.
+
+\paragraph{Схема Роу}
+Из \cref{eq:transport_roe_harten} для схемы Роу с энтропийной поправкой Хартена--Хаймана получаем:
+\begin{equation}
+\label{eq:transport_nonlinear_alpha_RHH}
+\alpha^{RHH}_{i+\sfrac12} = \begin{cases}
+\alpha^{R}_{i+\sfrac12}, & \text{если $x_{i+\sfrac12}$ -- точка разрежения}, \\
+\alpha^{Roe}_{i+\sfrac12} = \left|\dfrac{F(u_{i+1}, x_{i+\sfrac12}) - F(u_{i}, x_{i+\sfrac12})}{u_{i+1} - u_{i}}\right|, & \text{в остальных случаях.}
+\end{cases}
+\end{equation}
+Условие наличия точки разрежения на грани $x_{i+\sfrac12}$ определяется для замороженной пространственной координаты: при переходе аргумента $u$ от $u_i$ к $u_{i+1}$ частная производная $F'_u(u, x_{i+\sfrac12})$ пересекает ноль, меняя знак с отрицательного на положительный. Для выпуклых по $u$ потоков это условие сводится к простому неравенству на границах ячейки:
+\begin{equation*}
+\dfr{F(u_i, x_{i+\sfrac12})}{u} < 0 < \dfr{F(u_{i+1}, x_{i+\sfrac12})}{u}.
+\end{equation*}
+
+
+\subsubsubsection{Устойчивость дискретизации по времени}
+Рассмотрим явную схему дискретизации по времени для уравнения \cref{eq:transport_fux_final}:
+\begin{equation*}
+\hat u_i = \left(1 - C_{i} - D_{i}\right) u_i + C_{i} u_{i-1} + D_{i} u_{i+1} + \dt S_i(u_i)
+\end{equation*}
+с коэффициентами из \cref{eq:transport_cd_fu}.
+Для неотрицательности весовых коэффициентов конвективного оператора Хартена требуется выполнение условия $C_{i} + D_{i} \le 1$, что при ограничении $\Phi(r) \le 2r$ приводит к стандартному критерию Куранта:
+\begin{equation*}
+\frac{\dt \alpha_{\max}}{h} \le \frac{1}{2}, \qquad \alpha_{\max} = \max_i \alpha_{i+\sfrac12}.
+\end{equation*}
+Если функция потока $F(u, x)$ гладко зависит от пространственной координаты и удовлетворяет условию $|F'_x(u, x)| \le K |u|$, то по теореме Лагранжа источниковый член ограничен по величине: $|S_i(u_i)| \le K |u_i|$, где константа $K = \max |F'_{ux}|$ не зависит от шага сетки $h$. Тогда амплитуда решения на следующем временном слое подчиняется оценке:
+\begin{equation*}
+\max_i |\hat u_i| \le (1 + K \dt)\max_i |u_i| \le e^{K T}\max_i |u^0_i|,
+\end{equation*}
+что гарантирует устойчивость схемы на конечном интервале времени $T$. Для схемы Кранка--Николсон условие на шаг по времени принимает вид $\frac{\dt \alpha_{\max}}{h} \le 1$, а чисто неявная схема остаётся безусловно устойчивой.
+
+\subsubsection{Алгоритм решения задач с нелинейным потоком}
+\subsubsubsection{Нелинейная система уравнений для схем с расщеплением}
+Нелинейная система уравнений для двухслойных схем с расщеплением в обобщённой форме примет вид
+\begin{equation*}
+\mat A(\hat u) \hat u - \theta s(\hat u) = b,
+\quad
+\mat A(\hat u) = \mat E - \theta \dt \mat K(\hat u),
+\quad
+b = \left(\mat E + (1 - \theta)\dt\mat K(u)\right)u + (1 - \theta) s(u),
+\end{equation*}
+где матрица $\mat K$ -- это монотонный оператор переноса,
+коэффициенты которого в одномерном случае вычисляются из \cref{eq:transport_fux_harten_decomp}
+как
+\begin{equation*}
+k_{i,i-1} = \frac{\nu_{i-\sfrac12} + a_{i-\sfrac12}}{2h}, \quad
+k_{i,i+1} = \frac{\nu_{i+\sfrac12} - a_{i+\sfrac12}}{2h}, \quad
+k_{i,i} = -k_{i,i-1} - k_{i, i+1},
+\end{equation*}
+где нелинейные скорость переноса и искусственная вязкость вычисляются как
+\begin{align*}
+&a_{i+\sfrac12} = \frac{F(u_{i+1}, x_{i+\sfrac12}) - F(u_{i}, x_{i+\sfrac12})}{u_{i+1} - u_i}, \\
+&\nu_{i+\sfrac12} = \frac{a_{i+\sfrac12}}{2}\left(\Phi(r^-_{i+1}) - \Phi(r^+_i)\right) + \frac{\alpha_{i+\sfrac12}}{2}\left(2 - \Phi(r^+_i) - \Phi(r^-_{i+1})\right).
+\end{align*}
+а коэффициент расщепления $\alpha$ зависит от выбранной схемы
+\cref{eq:transport_nonlinear_alpha_upw,eq:transport_nonlinear_alpha_LF,eq:transport_nonlinear_alpha_R,eq:transport_nonlinear_alpha_RHH}.
+$s(u)$ -- вектор источника:
+\begin{equation*}
+s_i = -\dt \frac{F(u_i, x_{i+\sfrac12}) - F(u_i, x_{i-\sfrac12})}{h}.
+\end{equation*}
+
+Для явных схем ($\theta=0$) решение этой системы тривиально.
+Для неявных схем требуется решение нелинейной системы уравнений.
+Следуя методике \secref{sec:transport_defect_correction}
+будем её решать методом итерационной коррекции поправки:
+\begin{equation}
+\label{eq:transport_nonlinear_defect_correction}
+\mat B \delta^n = r^n, \quad
+\delta^n = u^{n+1} - u^n, \quad
+r^n = b - \mat A(u^n) u^n + \theta s(u^n)
+\end{equation}
+Предобуславливатель $\mat B$ будем строить на основе монотонного оператора переноса первого порядка $\mat L$.
+При этом в общем случае не будем включать слагаемое с источником $s(u)$, поскольку его знак неопределён.
+Такой выбор обеспечивает строгую M--матрицу в левой части решаемой системы
+\cref{eq:transport_nonlinear_defect_correction}.
+Для получения $\mat L$ посчитаем численную вязкость $\nu$, положив ограничитель $\Phi = 0$:
+\begin{equation*}
+l_{i,i-1} = \frac{\alpha_{i-\sfrac12} + a_{i-\sfrac12}}{2h}, \quad
+l_{i,i+1} = \frac{\alpha_{i+\sfrac12} - a_{i+\sfrac12}}{2h}, \quad
+l_{i,i} = -l_{i,i-1} - l_{i, i+1}.
+\end{equation*}
+Обратим внимание, что в отличие от случая линейного потока, здесь
+оператор $\mat L$ является нелинейным, поскольку скорость переноса $a$ зависит от $u$.
+Тогда предобуславливатель
+\begin{equation*}
+\mat B(u) = \mat E - \theta \dt \mat L(u)
+\end{equation*}
+остаётся нелинейным.
+Можно либо перестраивать предобуславливатель на каждом итерационном шаге используя значения $u$ с предыдущего
+шага $\mat B(u^n)$, либо заморозить его используя начальное приближение $\mat B(u^0)$.
+
+\subsubsubsection{Пошаговый алгоритм на временн\'{о}м слое}
+
+\begin{enumerate}
+\item Положить начальное приближение значению с прошлого временного слоя: $u^0 = u$ и установить $n=0$;
+\item Вычислить значение правой части $b$;
+\item \label{step:tvd_nonlinear_3} Обновить граничные значения $u^0$ в узлах, где заданы условия Дирихле, согласно текущему временному слою;
+\item \label{step:tvd_nonlinear_4} Вычислить невязку $r^n$;
+\item Если норма невязки меньше заданной погрешности $\|r^n\| < \epsilon$, выйти из итерационного процесса;
+\item \label{step:tvd_nonlinear_5} Вычислить оператор переноса первого порядка $\mat L$ и предобуславливатель $\mat B$ для текущего значения $u$;
+\item \label{step:tvd_nonlinear_6} Решить СЛАУ $\mat B \delta = r^n$ и определить поправку на текущем итерационном слое;
+\item Определить приближение $u$ на следующем итерационном слое: $u^{n+1} = u^{n} + \delta$;
+\item Инкрементировать номер итерации $n\leftarrow n+1$ и перейти на шаг \ref{step:tvd_nonlinear_4}.
+\end{enumerate}
+В случае выбора стационарного предобуславливателя $\mat B(u^0)$ шаг \ref{step:tvd_nonlinear_5} должен быть вынесен из
+цикла по итерациям и исполнен сразу после определения $u^0$ на шаге \ref{step:tvd_nonlinear_3}.
+
+\subsection{Решение гиперболической системы уравнений}
+\subsubsection{Автономный поток}
+Рассмотрим систему уравнений вида
+\begin{equation*}
+\dfr{\vec u}{t} + \frac{d\vec F(\vec u)}{dx} = 0, 
+\end{equation*}
+где неизвестные вектора $\vec u$ и автонономные потоки $\vec F$ имеют размерность $m$:
+\begin{equation*}
+\vec u =
+\left(\begin{array}{c}
+u_1\\
+u_2\\
+\vdots\\
+u_m\\
+\end{array}\right),
+\qquad
+\vec F(\vec u) =
+\left(\begin{array}{c}
+F_1(u_1, u_2, \dots, u_m)\\
+F_2(u_1, u_2, \dots, u_m)\\
+\vdots\\
+F_m(u_1, u_2, \dots, u_m)\\
+\end{array}\right).
+\end{equation*}
+Эту систему можно записать в неконсервативном виде. Покомпонентно получим
+\begin{equation}
+\label{eq:transport_system_percomponent}
+\dfr{u_i}{t} + \sum_{j=1}^{m} \dfr{F_i}{u_j}\dfr{u_j}{x} = 0,
+\quad i = \overline{1, m}.
+\end{equation}
+Отметим, что в первом приближении эту систему можно бы было решать последовательно для каждой $u_i$,
+зафиксировав остальные $u_{j\neq i}$ (например с прошлой итерации).
+Тогда векторная система распадётся на $m$  отдельных скалярных уравнений на итерационном слое вида:
+\begin{equation*}
+\dfr{u^{n+1}_i}{t} + \dfr{F^n_i}{u_i} \dfr{u_i^{n+1}}{x} = - 
+\sum_{j\neq i} \dfr{F^n_i}{u_j}\dfr{u_j^{n}}{x}, \qquad i = \overline{1,m}.
+\end{equation*}
+Однако такой подход для практических задач ведёт к неустойчивости итерационного процесса
+из-за недостаточной связности между компонентами $\vec u$.
+Поэтому будет систему в векторной форме с учётом всех связей.
+Уравнение
+\cref{eq:transport_system_percomponent}
+в векторной форме примет вид
+\begin{equation}
+\label{eq:transport_system_A}
+\dfr{\vec u}{t} + \vec A \dfr{\vec u}{x} = 0, \qquad a_{ij} = \dfr{F_i}{u_j},
+\end{equation}
+где тензор второго ранга $\vec A$ размерности $m \times m$ называется тензором Якоби.
+Следуя методике локального расщепления
+\cref{eq:transport_local_decouple}
+нам нужно разложить поток на грани $i+\sfrac12$ на положительную и отрицательную части. В векторном виде такое расщепление имеет
+\begin{equation}
+\label{eq:transport_system_Fpm}
+\vec F^{\pm}_{i+\sfrac12}(\vec u) = \frac12\left(\vec F(\vec u) \pm \alpha_{i+\sfrac12} \vec u\right).
+\end{equation}
+Из-за тензорной формы скорости переноса $\vec A$ определить единый скалярный коэффициент $\alpha_{i+\sfrac12}$ является нетривиальной задачей.
+
+\subsubsection{Характеристические переменные}
+Пусть есть матричное преобразование $\vec R$, которое делает матрицу переноса диагональной:
+\begin{equation*}
+\vec A = \vec R \vec \Lambda \vec R^{-1}, \qquad \lambda_{ii} = \lambda_i, \quad \lambda_{ij} = 0.
+\end{equation*}
+Используем это разложение и домножим всю систему \cref{eq:transport_system_A} на $\vec R^{-1}$ слева:
+\begin{equation*}
+\vec R^{-1} \dfr{\vec u}{t} + \vec R^{-1} \vec R \vec \Lambda \vec R^{-1} \dfr{\vec u}{x} = 0.
+\end{equation*}
+Вообще говоря, матрицы $\vec R$ зависят от $\vec u$ и не могут быть внесены под производные.
+Проведём локальную линеаризацию $\vec R(\vec u) \approx \vec R(\vec u^0)$, исользовав некоторое известное приближённое значение $\vec u^0 \approx \vec u$.
+Тогда эти матрицы станут постоянными и можно записать:
+\begin{equation*}
+\dfr{\vec w}{t} + \vec \Lambda \dfr{\vec w}{x} = 0, \qquad \vec w = \vec R^{-1} \vec u.
+\end{equation*}
+Компоненты вектора $\vec w$  называются переменными Римана или характеристическими переменными.
+Эта система лучше исходной системы 
+\cref{eq:transport_system_A} тем, что скорость переноса здесь является диагональной матрицей, поэтому в покомпонентной форме имеет более простую форму
+\begin{equation}
+\label{eq:transport_system_riemann}
+\dfr{w_i}{t} + \lambda_i(\vec u^0) \dfr{w_i}{x} = 0, \qquad i = \overline{1, m}.
+\end{equation}
+\subsubsection{Вычисление коэффициента расщепления Русанова}
+Для системы в характеристических переменных
+\cref{eq:transport_system_riemann}
+можно записать расщепление потока в форме \cref{eq:transport_system_Fpm}, взяв в качестве коэффициента расщепления
+значение максимальное значение среди всех $\lambda_i$ (по аналогии со скалярной формой \cref{eq:transport_rusanov_alpha}):
+\begin{equation}
+\label{eq:transport_system_alpha_r}
+\alpha^R_{i+\sfrac12} = \max_{\vec u^0 \in [\vec u^0_{i}, \vec u^0_{i+1}]} \left(\max_k |\lambda_k(\vec u^0)|\right)
+\approx 
+\max_k \left(|\lambda_k(\vec u^0_i)|, |\lambda_k(\vec u^0_{i+1})|\right). 
+\end{equation}
+Применение процедуры ограничения потока на основе расщепления с таким коэффициентом
+не будет создавать осцилляции в решении для найденных $\vec w$, а значит не будет
+создавать осцилляции и для исходных переменных $\vec u$.
+
+Сами коэффициенты $\lambda_i$ -- есть собственные числа матрицы $\vec A$.
+Тогда, чтобы определить коэффицента расщепление необходимо найти корни характеристического уравнения
+\begin{equation*}
+\det(\vec A - \lambda \vec I) = 0.
+\end{equation*}
+Поскольку размерность таких систем для задач МЖГ обычно небольшая (до $m=5$ для трёхмерной геометрии),
+то нахождение собственных чисел как правило возможно по точным формулам.
+
+Число Куранта, необходимое для формулировки условий устойчивости схемы, определится как
+\begin{equation*}
+c = \max_i \frac{\dt \alpha_{i+\sfrac12}}{h}.
+\end{equation*}
+
+\subsubsection{Вычисление потоков}
+Численные потоки будем выслять по аналогии со скалярной формой \cref{eq:transport_local_flow}.
+Для $k$-ой компоненты вектора потока $\vec f_{i+\sfrac12}$ можно записать
+\begin{align}
+& \label{eq:transport_system_flow}
+f_{k, i+\sfrac12} = 
+\frac{F_k(\vec u_i) + F_k(\vec u_{i+1})}{2} -\frac{\nu_{k, i+\sfrac12}}{2} \left(u_{k, i+1} - u_{k,i}\right), \\
+& \nonumber
+\nu_{k, i+\sfrac12} = 
+\frac{a_{k, i+\sfrac12}}{2}\left(\Phi(r^-_{k, i+1}) - \Phi(r^+_{k,i})\right) + \frac{\alpha_{i+\sfrac12}}{2}\left(2 - \Phi(r^+_{k,i}) - \Phi(r^-_{k, i+1})\right).
+\end{align}
+где скорость переноса $a_k$ вычисляется как частная производная:
+\begin{equation}
+\label{eq:transport_system_a}
+a_{k, i+\sfrac12} = \frac{F_k(\vec u_{i+1}) - F_k(\vec u_{i})}{u_{k, i+1} - u_{k, i}}.
+\end{equation}
+
+Поскольку коэффициент расщипления $\alpha$ мы вычисляли отталкиваясь от переменных Римана $\vec w = \vec R^{-1} \vec u$,
+то для получения строго монотонной схемы индикатор гладкости следует вычислять по этим переменным:
+\begin{equation}
+\label{eq:transport_system_rw}
+r^+_{k,i} = \frac{w_{k, i} - w_{k, i-1}}{w_{k,i+1} - w_{k, i}}, \qquad r^-_{k, i} = \frac{1}{r^+_{k,i}}.
+\end{equation}
+В этом случае искусственная вязкость $\vec \nu^w$, подсчитаанная по формулам \cref{eq:transport_system_flow},
+это вязкость для переменных Римана $\vec w$. Чтобы получить тензорную искусственную вязкость для консервативных переменных $\vec u$,
+нужно провести преобразование:
+\begin{equation}
+\label{eq:transport_system_nuw}
+\vec \nu = \vec R \left(\vec I \, \vec\nu^{w}\right) \vec R^{-1}.
+\end{equation}
+
+Часто для практических приложений использование физических переменных не порождает существенно осцилирующих решений.
+Поэтому достаточно использовать
+\begin{equation}
+\label{eq:transport_system_ru}
+r^+_{k,i} = \frac{u_{k, i} - u_{k, i-1}}{u_{k,i+1} - u_{k, i}}, \qquad r^-_{k, i} = \frac{1}{r^+_{k,i}}.
+\end{equation}
+
+\subsubsection{Алгоритм реализации решения системы}
+
+\paragraph{Явная схема}
+Распишем производную по времени явно:
+\begin{equation*}
+\frac{\vec{\hat u}_i  - \vec u_i}{\dt} = \frac{\vec f_{i-\sfrac12} - \vec f_{i+\sfrac12}}{h}.
+\end{equation*}
+Применим следующий алгоритм
+\begin{equation*}
+\begin{array}{ll}
+\textbf{for } k \in [0, N]:                              & \textrm{-- цикл по ячейкам}\\ 
+\qquad \vec A(\vec u_k)                                  & \textrm{-- тензор Якоби по \cref{eq:transport_system_A}}\\
+\qquad \vec \lambda_k                                    & \textrm{-- собственные числа матрицы $\vec A$}\\
+\qquad \textbf{if } k \neq 0, N:                         &\\
+\qquad\qquad   \vec r^+_k, \vec r^-_k                    & \textrm{-- индикаторы наклона для внутренних узлов по \cref{eq:transport_system_rw} или \cref{eq:transport_system_ru}}\\
+\qquad \textbf{else: }                                   &\\
+\qquad\qquad   \vec r^+_k, \vec r^-_k = 0                & \textrm{-- для граничных узлов испльзуем схему первого порядка}\\
+\textbf{for } i \in [0, N-1]                             & \textrm{-- цикл по граням $i+\sfrac12$}\\
+\qquad \alpha(\vec \lambda_i, \vec \lambda_{i+1})        & \textrm{-- коэффициент расщепления по \cref{eq:transport_system_alpha_r}}\\
+\qquad \vec a(\vec u_i, \vec u_{i+1})                    & \textrm{-- скорости переноса по \cref{eq:transport_system_a}}\\
+\qquad \vec \nu(\alpha, \vec a, \vec r^\pm_i, \vec r^\pm_{i+1})  & \textrm{-- искусственная вязкость \cref{eq:transport_system_flow} или \cref{eq:transport_system_nuw}}\\
+\qquad \vec f(\vec \nu, \vec u_i, \vec u_{i+1})          & \textrm{-- поток по \cref{eq:transport_system_flow}}\\
+\qquad \hat{\vec u}_i \minuseq \frac{\dt}{h} \vec f      & \textrm{-- добавить в левый узел}\\
+\qquad \hat{\vec u}_{i+1} \pluseq \frac{\dt}{h} \vec f   & \textrm{-- добавить в правый узел}\\
+\end{array}
+\end{equation*}
+
+\subsection{МКО с ограничением потока}
+\subsubsection{Линейное уравнение переноса}
 \label{sec:tvd_fvm}
-Рассмотрим многомерное уравнение переноса
+Рассмотрим многомерное уравнение переноса скалярного поля $u$
 \begin{equation}
 \nonumber
-\dfr{u}{t} + \vec U \cdot \nabla u = 0.
+\dfr{u}{t} + \nabla \cdot (\vec U u) = 0.
 \end{equation}
+с известной скоростью переноса $\vec U$.
+Согласно \secref{sec:transport_nonlinear_extremum}
+такое уравнение не увеличивает экстремумы в случае, если
+скорость переноса несжимаема: $\nabla\cdot\vec U = 0$.
+Поскольку скорость не зависит от $u$, то общий поток линеен и можно применять 
+методику, представленную в \secref{sec:tvd_1d}.
 
 Применим конечнообъёмную процедуру
 для получения слабой интегральной постановки задачи.
@@ -866,13 +1735,13 @@ f^a_{i,i+1} = \frac{U}{2h}\left(-\Phi(r_i)\right).
 \end{equation}
 Здесь $|V_i|$ -- объём конечного элемента,
 ${\rm nei}(i)$ -- совокупность
-всех точек коллокации, инцидентных ячейке $i$
+всех расчётных узлов, инцидентных узлу $i$
 (центров соседних ячеек и соседних граничных граней),
-$f_{ij}$ -- поток из точки коллокации $i$ в точку коллокации $j$,
+$f_{ij}$ -- поток из узла $i$ в узел $j$,
 $|\gamma_{ij}|$ --
 площадь грани
 конечного объёма $i$, через
-которую этот объём соединяется с точкой коллокации $j$,
+которую этот объём соединяется с узлом $j$,
 $u_{ij}$ -- значение функции $u$, отнесённое к этой грани,
 $U_{ij}$ -- скорость потока в направлении внешней по отношению
 к ячейке $i$ нормали.
@@ -893,8 +1762,7 @@ f_{ij} = -f_{ji}.
 \label{fig:fvm_tvd}
 \end{figure}
 
-Будем считать, что скорость переноса $U$ -- известная функция.
-Тогда запишем значения потоков высокого и низкого порядка согласно \cref{eq:tvd_fhl}:
+Запишем значения потоков высокого и низкого порядка согласно \cref{eq:tvd_fhl}:
 \begin{equation}
 \label{eq:tvd_fhl_fvm}
 \begin{aligned}
@@ -909,6 +1777,8 @@ f_{ij} = -f_{ji}.
 f_{ij} = f^L_{ij} + \Phi(r_{ij}) \left( f^H_{ij} - f^L_{ij} \right).
 \end{equation}
 
+\subsubsection{Вычисление индикатора гладкости}
+
 В одномерном случае для записи соотношения наклонов $r_i$ \cref{eq:tvd_ri} использовались
 три точки: текущий узел $i$, узел против потока $i-1$, и узел по потоку $i+1$.
 Для случае неструктурированной сетки лишь две из этих трёх точек являются
@@ -922,19 +1792,19 @@ f_{ij} = f^L_{ij} + \Phi(r_{ij}) \left( f^H_{ij} - f^L_{ij} \right).
 r_i = \frac{u_i - u_{ij}^p}{u_j - u_i}
 \end{equation}
 
-Точка $\vec c^p$ (в отличии от $x_{i-1}$ из одномерного случая)
-не является точкой коллокации. То есть
+Точка $\vec c^p$ (в отличие от $x_{i-1}$ из одномерного случая)
+не является узловой точкой. То есть
 значение $u^p$ нельзя достать из вектора столбца сеточной функции $u$.
 Однако, это значение можно интерполировать
-по значениям в ближайших точках коллокации.
+по значениям в ближайших узлах.
 
-\subsubsection{Прямая интерполяция противопоточного значения}
+\subsubsubsection{Прямая интерполяция противопоточного значения}
 \label{sec:direct_interpolate_up}
 Так, в двумерном случае для определения $u^p_{ij}$
-необходимо найти три точки коллокации,
-ближайшие к точке $\vec c^p_{ij}$ и не лежащие на одной прямой (или две точки коллокации, помимо $c_i$). На рис.~\ref{fig:fvm_tvd}
+необходимо найти три узловые точки,
+ближайшие к точке $\vec c^p_{ij}$ и не лежащие на одной прямой (или два узла, помимо $c_i$). На рис.~\ref{fig:fvm_tvd}
 они помечены индексами $\vec c_m$, $\vec c_n$).
-И далее в треуольнике, образованном этими тремя
+И далее в треугольнике, образованном этими тремя
 точками ($\triangle_{imn}$) провести
 интерполяцию
 по формуле \cref{eq:simplex_interp_2d}.
@@ -942,8 +1812,8 @@ r_i = \frac{u_i - u_{ij}^p}{u_j - u_i}
 не обязана содержаться внутри 
 треугольника $\triangle_{imn}$.
 
-\subsubsection{Интерполяция противопоточного значения через значение градиента}
-\label{sec:grad_inteprolate_up}.
+\subsubsubsection{Градиентная интерполяция противопоточного значения}
+\label{sec:grad_inteprolate_up}
 Другой подход к определению $u^p_{ij}$ основан на записи симметричной конечной разности
 по направлению $\vec c_{ij}$:
 \begin{equation*}
@@ -957,9 +1827,8 @@ u_{ij}^p = u_j - 2 |\vec c_{ij}| \left. \dfr{u}{c_{ij}}\right|_i.
 Таким образом, задача интерполяции сводится к задаче определения градиента функции
 $u$ в узлах коллокации. Эта задача была рассмотрена ранее в \secref{sec:gradu_in_cells}.
 
-\subsubsection{Реализация для явной схемы}
-Для примера рассмотрим написание TVD-схемы
-рассмотрим чисто явную схему для полудискретизованного уравнения \cref{eq:tvd_fvm_transport}:
+\subsubsection{Реализация явной схемы}
+Рассмотрим чисто явную схему для полудискретизованного уравнения \cref{eq:tvd_fvm_transport}:
 \begin{equation}
 \label{eq:tvd_fvm_explicit_transport}
 \left| V_i \right|
@@ -968,7 +1837,7 @@ $u$ в узлах коллокации. Эта задача была рассм�
 = 0.
 \end{equation}
 Для того, чтобы избежать повторного вычисления потоков $f_{ij}$ и $f_{ji}$,
-будем собирать эту схему в цикле по граням. Пусть через границу притока нет (то есть для граничные граней $f_{ij} = 0$.
+будем собирать эту схему в цикле по граням. Пусть через границу притока нет (то есть для граничных граней $f_{ij} = 0$.
 Тогда останется только цикл по внутренним граням:
 \begin{equation}
 \label{eq:tvd_fvm_assem}
@@ -977,49 +1846,94 @@ $u$ в узлах коллокации. Эта задача была рассм�
 \textbf{for } s \in\textrm{internal}                     & \textrm{-- цикл по внутренним граням}\\ 
 \qquad i,j = \textrm{nei\_cells(s)}                      & \textrm{-- две ячейки, соседние с текущей гранью}\\
 \qquad \vec U_{ij}                                       & \textrm{-- вектор скорости в центре грани}\\
-\qquad \vec n_{ij}                                       & \textrm{-- вектор нормали к грани от ячейки i к j}\\
+\qquad \vec n_{ij}                                       & \textrm{-- вектор нормали к грани от ячейки $i$ к $j$}\\
 \qquad U_{ij} = \vec U_{ij} \cdot \vec n_{ij}            & \textrm{-- проекция скорости на нормаль}\\
 \qquad \textbf{if } U_{ij} \leq 0                        & \textrm{-- схема против потока}\\
-\qquad \qquad \textrm{swap}(i, j); U_{ij} = -U_{ij}      & \textrm{-- гарантируем, что жидкость течет от $i$ к $j$}\\
+\qquad \qquad \textrm{swap}(i, j)                        & \textrm{-- гарантируем, что жидкость течет от $i$ к $j$}\\
+\qquad \qquad U_{ij} = -U_{ij}                           & \textrm{}\\
 \qquad \textbf{endif}                                    & \textrm{}\\
 \qquad f^L_{ij} = U_{ij} u_i                             & \textrm{-- поток 1-го порядка \cref{eq:tvd_fhl_fvm}}\\
 \qquad f^H_{ij} = U_{ij} (u_i + u_j) / 2                 & \textrm{-- поток 2-го порядка \cref{eq:tvd_fhl_fvm}}\\
 \qquad \vec c_i, \vec c_j                                & \textrm{-- центры ячеек}\\
 \qquad \vec c^p = 2 \vec c_i - \vec c_j                  & \textrm{-- вспомогательная точка}\\
-\qquad u^p = \textrm{interpolate}(i, j, u, \vec c^p)     & \textrm{-- интерполируем $u$ в точке $\vec c^p$}\\
-\qquad r = \sfrac{(u_i - u^p)}{(u_j - u_i)}              & \textrm{-- отношение наклонов \cref{eq:tvd_ri_fvm}}\\
-\qquad F = \textrm{limiter}(r)                           & \textrm{-- ограничитель \cref{eq:tvd_limiter}}\\
-\qquad f_{ij} = f^L_{ij} + F (f^H_{ij} - f^L_{ij})       & \textrm{-- вычисление потока \cref{eq:tvd_f_fvm}}\\
-\qquad \hat u_i\minuseq\dt/|V_i|\,f_{ij}\,|\gamma_{ij}| & \textrm{-- добавление в противопотоковую ячейку}\\
-\qquad \hat u_j\pluseq \dt/|V_j|\,f_{ij}\,|\gamma_{ij}| & \textrm{-- добавление в попотоковую ячейку}\\
+\qquad u^p = \textrm{interpolate}(i, j, u, \vec c^p)     & \textrm{-- $u$ в точке $\vec c^p$ (пп.~\ref{sec:direct_interpolate_up}, \ref{sec:grad_inteprolate_up})}\\
+\qquad r = \sfrac{(u_i - u^p)}{(u_j - u_i)}              & \textrm{-- индикатор гладкости \cref{eq:tvd_ri_fvm}}\\
+\qquad \Phi(r)                                           & \textrm{-- ограничитель \secref{sec:transport_tvd_limiters}} \\
+\qquad f_{ij} = f^L_{ij} + \Phi(r) (f^H_{ij} - f^L_{ij}) & \textrm{-- вычисление потока \cref{eq:tvd_f_fvm}}\\
+\qquad \hat u_i\minuseq\dt/|V_i|\,f_{ij}\,|\gamma_{ij}|  & \textrm{-- добавление в противопотоковую ячейку}\\
+\qquad \hat u_j\pluseq \dt/|V_j|\,f_{ij}\,|\gamma_{ij}|  & \textrm{-- добавление в попотоковую ячейку}\\
 \textbf{endfor}                                          & \\
 \end{array}
 \end{equation}
 Отметим, что использование
 противоположенного знака при добавлении в правую
-от грани ячейку $j$ связано с тожедством \cref{eq:tvd_fij_fji}.
+от грани ячейку $j$ связано с тождеством \cref{eq:tvd_fij_fji}.
 То есть на самом деле в ячейку $j$
 должен бы добавляться поток $f_{ji}$,
 но поскольку отдельной обработки этого направления не предусмотрено,
 мы добавляем $f_{ij}$ с обратным знаком.
-При реализации функции $\textrm{interpolate}$ должен использоваться один из методов, изложенных
-в пп.~\ref{sec:direct_interpolate_up}, \ref{sec:grad_inteprolate_up}.
 
 \subsubsection{Неявные нелинейные TVD-схемы}
+\label{sec:transport_fvm_implicit}
 Неявные двухслойные схемы для полудискретизованного выражения \cref{eq:tvd_fvm_transport}
 записываются в виде, аналогичном \cref{eq:tvd_snae}.
 Для конечнообъёмной аппроксимации единичный оператор $\mat E$ -- есть
-дианональная матрица с коэффициентами $e_{ii} = |V_i|$.
+диагональная матрица с коэффициентами $e_{ii} = |V_i|$.
 Оператор переноса $\mat K$ можно представить как сумму линейного ($\mat L$, противопотокового) и нелинейного ($\mat F^a$, антидиффузного) операторов:
 \begin{equation*}
 \mat K = \mat L + \mat F^a(u).
 \end{equation*}
-Согласно представленной в \secref{sec:tvd_fvm} схеме ненулевые элементы этих матриц вычислятся 
+Согласно представленной в \secref{sec:tvd_fvm} схеме ненулевые внедиагональные элементы этих матриц вычислятся 
 для каждой направленной инцидентной пары $\overrightarrow{ij}$ (при $U_{ij} \geq  0$) следующим образом
-\begin{align*}
-&l_{ij} = 0, \quad l_{ji} = U_{ij} |\gamma_{ij}|, \quad l_{ii} = -\sum_{j\neq i} l_{ij}\\
-&f^a_{ij} = f^a_{ji} = -\tfrac12 U_{ij} \Phi_{ij} |\gamma_{ij}|, \quad f^a_{ii} = -\sum_{j\neq i} f^a_{ij}.
-\end{align*}
+\begin{equation*}
+l_{ij} = 0, \quad l_{ji} = U_{ij} |\gamma_{ij}|, \quad f^a_{ij} = f^a_{ji} = -\tfrac12 U_{ij} \Phi_{ij} |\gamma_{ij}|,
+\end{equation*}
+а диагональные элементы определятся из условия консервативности:
+\begin{equation*}
+l_{ii} = -\sum_{j\neq i} l_{ij}, \quad f^a_{ii} = -\sum_{j\neq i} f^a_{ij}.
+\end{equation*}
 
 Решение полученной в результате неявной дискретизации нелинейной системы уравнений
 проводится по одному из алгоритмов, представленных в \secref{sec:tvd_nonlinear_solver}.
+
+\subsubsection{Устойчивость дискретизации по времени}
+Чтобы получить аналог числа Куранта для МКО дискретизации рассмотрим
+явную схему противопоточную схему
+\begin{equation*}
+|V_i| \frac{\hat u - u}{\dt} = \mat L u.
+\end{equation*}
+Отсюда значение на следующем шаге запишется в виде
+\begin{equation*}
+\hat u_i = \left(1 + \frac{\dt}{|V_i|} l_{ii}\right) u_i + \frac{\dt}{|V_i|}\sum_{j \neq i} l_{ij} u_j.
+\end{equation*}
+Согласно критерию монотонности \cref{eq:nonstat_monotonicity_condition} все весовые коэффициенты правой части должны быть неотрицательны.
+Поскольку $l_{ij} \ge 0$, достаточно потребовать $1 + \frac{\dt}{|V_i|} l_{ii} \ge 0$,
+что с учётом $l_{ii} < 0$ даёт ограничение
+\begin{equation}
+\label{eq:transport_fvm_courant_exact}
+c_i = \frac{\dt |l_{ii}|}{|V_i|} \le 1
+\end{equation}
+Тогда глобальное число Куранта можно определить как
+\begin{equation*}
+c = \max_i c_i,
+\end{equation*}
+а глобальное условие устойчивости явной противопоточной схемы запишется в виде $c\le 1$.
+При переходе к схеме второго порядка ($\mat K = \mat L + \mat F^a(u)$) добавление антидиффузионного оператора
+$\mat F^a$ с ограничителем из области диаграммы Свиби $0 \le \Phi(r) \le 2r$
+(аналогично одномерному случаю \secref{sec:nonstat_nonlinear_explicit_tvd}) сужает допустимый шаг по времени вдвое:
+$c \le \frac{1}{2}$.
+В одномерном случае на равномерной сетке ($|V_i| = h$, $|l_{ii}| = U$) последнее условие
+переходит в классическое ограничение $\frac{U\dt}{h} \le \sfrac12$.
+Для схемы Кранка--Николсон ($\theta = \sfrac12$) условие принимает вид $c \le 1$,
+а чисто неявная схема ($\theta = 1$) остаётся безусловно устойчивой,
+поскольку матрица $\mat E - \dt \mat L$ имеет положительную диагональ $|V_i| - \dt l_{ii} > 0$,
+неположительные внедиагональные элементы и является строгой $M$-матрицей при любом шаге $\dt > 0$.
+
+Чтобы не собирать матрицу переноса $\mat L$ для оценки шага по времени зачастую
+локальное число Куранта оценивают через приближённую формулу
+\begin{equation}
+\label{eq:transport_fvm_courant_approx}
+c_i \approx \frac{\dt |\vec U_i|}{h_i},
+\end{equation}
+где $h_i$ -- линейный размер ячейки, который можно оценить как $|V_i|^{\sfrac12}$ для двумерных и $|V_i|^{\sfrac13}$ для трёхмерных постановок.
+

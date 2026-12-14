@@ -257,9 +257,11 @@ void RingGrid::Cache::need_face_geom(const RingGrid& grid) {
         Point p1 = grid.point(fp[1]);
         Vector t = p1 - p0;
         double len = vector_abs(t);
-        // Rotate tangent by +90° (CCW) so the normal points from cell_minus
-        // to cell_plus, and outward for boundary faces.
-        face_normals.push_back(Vector(-t.y / len, t.x / len));
+        Vector nrm(-t.y / len, t.x / len);
+        if (iface >= grid.n_radial_faces_) {
+            nrm *= -1;
+        }
+        face_normals.push_back(nrm);
         face_areas.push_back(len);
         face_centers.push_back(0.5 * (p0 + p1));
     }

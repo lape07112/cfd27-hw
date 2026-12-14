@@ -9,6 +9,9 @@ enum class Limiter {
     UPWIND,
     CENTRAL,
     MINMOD,
+    SUPERBEE,
+    MC,
+    VANLEER
 };
 
 template<Limiter L>
@@ -19,6 +22,18 @@ double limiter([[maybe_unused]] double r) {
         return 1.0;
     } else if constexpr (L == Limiter::MINMOD) {
         return std::max(0.0, std::min(1.0, r));
+    } else if constexpr (L == Limiter::SUPERBEE) {
+        if (r <= 0.0) {
+            return 0.0;
+        } else if (r <= 1) {
+            return std::min(1.0, 2 * r);
+        } else {
+            return std::min(2.0, r);
+        }
+    } else if constexpr (L == Limiter::VANLEER) {
+        return (r + std::abs(r)) / (1 + std::abs(r));
+    } else if constexpr (L == Limiter::MC) {
+        return std::max(0.0, std::min(std::min(2 * r, (1 + r) / 2.0), 2.0));
     } else {
         static_assert(false);
     }

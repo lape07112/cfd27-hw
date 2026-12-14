@@ -1,0 +1,367 @@
+#include "cfd/fvm/fvm_extended_collocations.hpp"
+#include "cfd/fvm/fvm_gradient.hpp"
+#include "cfd/grid/grid1d.hpp"
+#include "cfd/grid/regular_grid2d.hpp"
+#include "cfd/grid/ring_grid.hpp"
+#include "cfd/grid/unstructured_grid2d.hpp"
+#include "cfd/grid/vtk.hpp"
+#include "cfd/mat/csrmat.hpp"
+#include "cfd/mat/lodmat.hpp"
+#include "cfd/mat/nonlinear_solver.hpp"
+#include "cfd/mat/sparse_matrix_solver.hpp"
+#include "cfd27_test.hpp"
+#include "utils/tvd_limiter.hpp"
+#include <algorithm>
+
+using namespace cfd;
+
+namespace {
+
+class BaseTestData {
+public:
+    virtual ~BaseTestData() = default;
+
+    BaseTestData(double m) : m_(m) {}
+
+    virtual double flux(double s) const {
+        s = std::clamp(s, 0.0, 1.0);
+        double s2 = pow2(s);
+        return s2 / (s2 + m_ * pow2(1.0 - s));
+    }
+
+    virtual double dflux_ds(double s) const {
+        s = std::clamp(s, 0.0, 1.0);
+        double denom = pow2(s) + m_ * pow2(1.0 - s);
+        return (2.0 * m_ * s * (1.0 - s)) / pow2(denom);
+    }
+
+    virtual double init_solution(Point p) const {
+        return exact_solution(p, 0);
+    }
+    virtual Vector velocity(Point p) const = 0;
+    virtual double exact_solution(Point p, double t) const = 0;
+    virtual std::optional<double> boundary_value(Point p) const = 0;
+
+    virtual double max_dflux_ds(double s0, double s1) const {
+        if (s_inf_ < 0) {
+            s_inf_ = golden_section_max_solver([&](double s) { return std::abs(dflux_ds(s)); }, 0.0, 1.0);
+        }
+
+        double lo = std::min(s0, s1);
+        double hi = std::max(s0, s1);
+        double res = std::max(std::abs(dflux_ds(lo)), std::abs(dflux_ds(hi)));
+        if (s_inf_ > lo && s_inf_ < hi) {
+            res = std::max(res, std::abs(dflux_ds(s_inf_)));
+        }
+        return res;
+    }
+
+protected:
+    const double m_; // = mu_w / mu_o
+
+    mutable double s_inf_ = -1;
+};
+
+////////////////////////////////////////////////////////////////////////////////
+// 1D linear solution
+////////////////////////////////////////////////////////////////////////////////
+class TestData1D : public BaseTestData {
+public:
+    explicit TestData1D(double m = 0.5)
+        : BaseTestData(m),
+          s_shock_(std::sqrt(m / (1.0 + m))),
+          v_shock_(dflux_ds(s_shock_)) {}
+
+    Vector velocity(Point) const override {
+        return {1, 0, 0};
+    }
+
+    double exact_solution(Point p, double t) const override {
+        double x = p.x;
+        if (x <= 0.0) {
+            return 1.0;
+        }
+        double xi = x / t;
+        if (xi > v_shock_) {
+            return 0.0;
+        }
+        // F'(s) = xi, s in [s_shock, 1.0]
+        return bisection_solver([&](double s) { return dflux_ds(s) - xi; }, s_shock_, 1.0);
+    }
+
+    std::optional<double> boundary_value(Point p) const override {
+        return (p.x < 1e-8) ? std::optional<double>(1.0) : std::nullopt;
+    };
+
+protected:
+    const double s_shock_;
+    const double v_shock_;
+};
+
+////////////////////////////////////////////////////////////////////////////////
+// Gravity
+////////////////////////////////////////////////////////////////////////////////
+class GravitySegregationData : public BaseTestData {
+public:
+    GravitySegregationData(double m = 1.0, double g_num = 1.0, Vector g_dir = {-1.0, 0.0, 0.0})
+        : BaseTestData(m),
+          g_num_(g_num),
+          g_dir_(g_dir / vector_abs(g_dir)) {
+
+        // f'(s_max) = 0
+        double sqrt_m = std::sqrt(m_);
+        double s_max = sqrt_m / (1.0 + sqrt_m);
+
+        // left shock
+        s1_shock_ = bisection_solver([&](double s) { return dflux_ds(s) - flux(s) / s; }, 1e-6, s_max);
+        v1_shock_ = dflux_ds(s1_shock_);
+
+        // right shock
+        s2_shock_ = bisection_solver([&](double s) { return dflux_ds(s) + flux(s) / (1.0 - s); }, s_max, 1.0 - 1e-6);
+        v2_shock_ = -dflux_ds(s2_shock_);
+    }
+
+    double flux(double s) const override {
+        s = std::clamp(s, 0.0, 1.0);
+        double s2 = pow2(s);
+        double om_s2 = pow2(1.0 - s);
+        return (s2 * om_s2) / (s2 + m_ * om_s2);
+    }
+
+    double dflux_ds(double s) const override {
+        s = std::clamp(s, 0.0, 1.0);
+        double om_s = 1.0 - s;
+        double num = pow2(s) * pow2(om_s);
+        double den = pow2(s) + m_ * pow2(om_s);
+        double dnum = 2.0 * s * om_s * (1.0 - 2.0 * s);
+        double dden = 2.0 * s - 2.0 * m_ * om_s;
+        return (dnum * den - num * dden) / pow2(den);
+    }
+
+    Vector velocity(Point) const override {
+        return g_num_ * g_dir_;
+    }
+
+    double exact_solution(Point p, double t) const override {
+        double h = p.x - 0.5;
+        if (t <= 1e-14) {
+            return (h < 0.0) ? 0.0 : 1.0;
+        }
+        double xi = h / (g_num_ * t);
+        if (xi <= -v1_shock_) {
+            return 0.0;
+        }
+        if (xi >= v2_shock_) {
+            return 1.0;
+        }
+        return bisection_solver([&](double s) { return -dflux_ds(s) - xi; }, s1_shock_, s2_shock_);
+    }
+
+    std::optional<double> boundary_value(Point) const override {
+        return std::nullopt;
+    }
+
+    double max_dflux_ds(double s0, double s1) const override {
+        if (s_inf1_ < 0) {
+            double s_max = std::sqrt(m_) / (1.0 + std::sqrt(m_));
+            s_inf1_ = golden_section_max_solver([&](double s) { return std::abs(dflux_ds(s)); }, 0.0, s_max);
+            s_inf2_ = golden_section_max_solver([&](double s) { return std::abs(dflux_ds(s)); }, s_max, 1.0);
+        }
+        double lo = std::min(s0, s1);
+        double hi = std::max(s0, s1);
+        double ret = std::max(std::abs(dflux_ds(lo)), std::abs(dflux_ds(hi)));
+        if (s_inf1_ > lo && s_inf1_ < hi) {
+            ret = std::max(ret, std::abs(dflux_ds(s_inf1_)));
+        }
+        if (s_inf2_ > lo && s_inf2_ < hi) {
+            ret = std::max(ret, std::abs(dflux_ds(s_inf2_)));
+        }
+        return ret;
+    }
+
+private:
+    const double g_num_;
+    const Vector g_dir_;
+
+    double s1_shock_;
+    double s2_shock_;
+    double v1_shock_;
+    double v2_shock_;
+    mutable double s_inf1_ = -1;
+    mutable double s_inf2_ = -1;
+};
+
+////////////////////////////////////////////////////////////////////////////////
+// BaseProblem
+////////////////////////////////////////////////////////////////////////////////
+class BaseProblem {
+public:
+    virtual ~BaseProblem() = default;
+
+    BaseProblem(std::shared_ptr<IGrid> grid, double dt, std::shared_ptr<BaseTestData> test_data)
+        : grid_(grid),
+          ecol_(*grid_),
+          grad_computer_(std::make_shared<GaussLinearFvmCellGradient>(*grid_, ecol_)),
+          dt_(dt),
+          test_data_(test_data),
+          s_(ecol_.size(), 0.0),
+          un_(grid_->n_faces(), 0.0) {
+
+        for (size_t icolloc = 0; icolloc < ecol_.size(); ++icolloc) {
+            s_[icolloc] = test_data_->init_solution(ecol_.points[icolloc]);
+        }
+
+        for (size_t iface = 0; iface < grid_->n_faces(); ++iface) {
+            Point p = grid_->face_center(iface);
+            Vector n_ij = grid_->face_normal(iface);
+            un_[iface] = dot_product(test_data_->velocity(p), n_ij);
+        }
+
+        update_bc();
+    }
+
+    void step() {
+        time_ += dt_;
+        // fluxes
+        std::vector<double> fluxes = compute_face_fluxes(s_);
+
+        // solve
+        for (size_t iface = 0; iface < grid_->n_faces(); ++iface) {
+            auto [cell_left, cell_right] = grid_->tab_face_cell(iface);
+            double f = fluxes[iface] * grid_->face_area(iface);
+            if (cell_left != INVALID_INDEX) {
+                s_[cell_left] -= dt_ / grid_->cell_volume(cell_left) * f;
+            }
+            if (cell_right != INVALID_INDEX) {
+                s_[cell_right] += dt_ / grid_->cell_volume(cell_right) * f;
+            }
+        }
+        update_bc();
+    }
+
+    void save_vtk(const std::string& filename) const {
+        grid_->save_vtk(filename);
+        VtkUtils::add_cell_data(s_, "numerical", filename, grid_->n_cells());
+
+        std::vector<double> exact(grid_->n_cells());
+        for (size_t icell = 0; icell < grid_->n_cells(); ++icell) {
+            exact[icell] = test_data_->exact_solution(grid_->cell_center(icell), time_);
+        }
+        VtkUtils::add_cell_data(exact, "exact", filename, grid_->n_cells());
+    }
+
+    double current_time() const {
+        return time_;
+    }
+
+    double compute_norm2() const {
+        double norm2 = 0.0;
+        double full_vol = 0.0;
+        for (size_t icell = 0; icell < grid_->n_cells(); ++icell) {
+            double diff = s_[icell] - test_data_->exact_solution(grid_->cell_center(icell), time_);
+            double vol = grid_->cell_volume(icell);
+            norm2 += vol * pow2(diff);
+            full_vol += vol;
+        }
+        return std::sqrt(norm2 / full_vol);
+    }
+
+protected:
+    std::shared_ptr<IGrid> grid_;
+    const FvmExtendedCollocations ecol_;
+    const std::shared_ptr<IFvmCellGradient> grad_computer_;
+    const double dt_;
+    const std::shared_ptr<BaseTestData> test_data_;
+    std::vector<double> s_;
+    std::vector<double> un_;
+    double time_ = 0.0;
+
+    void update_bc() {
+        for (size_t iface: grid_->boundary_faces()) {
+            auto val = test_data_->boundary_value(grid_->face_center(iface));
+            size_t icol = ecol_.boundary_colloc(iface);
+            if (val.has_value()) {
+                s_[icol] = val.value();
+            } else {
+                s_[icol] = s_[ecol_.near_boundary_colloc(iface)];
+            }
+        }
+    }
+
+    virtual std::vector<double> compute_face_fluxes(const std::vector<double>& s) const = 0;
+};
+
+////////////////////////////////////////////////////////////////////////////////
+// ExplicitSolver
+////////////////////////////////////////////////////////////////////////////////
+template<Limiter L>
+class ExplicitSolver : public BaseProblem {
+public:
+    ExplicitSolver(std::shared_ptr<IGrid> grid, double dt, std::shared_ptr<BaseTestData> data)
+        : BaseProblem(grid, dt, data) {}
+
+private:
+    std::vector<double> compute_face_fluxes(const std::vector<double>& s) const override {
+        std::vector<Vector> grad = grad_computer_->compute(s);
+
+        std::vector<double> fluxes(grid_->n_faces(), 0.0);
+        for (size_t iface = 0; iface < grid_->n_faces(); ++iface) {
+            auto [left, right] = ecol_.tab_face_colloc(iface);
+            double un = un_[iface];
+            if (un < 0) {
+                std::swap(left, right);
+            }
+
+            double r = 0;
+            if (ecol_.is_internal_colloc(left) && ecol_.is_internal_colloc(right)) {
+                Vector ci = ecol_.points[left];
+                Vector cj = ecol_.points[right];
+                double s_prev = s[right] - 2 * dot_product(cj - ci, grad[left]);
+                r = compute_slope_ratio(s_prev, s[left], s[right]);
+            }
+            double phi = limiter<L>(r);
+            double f_i = test_data_->flux(s[left]);
+            double f_j = test_data_->flux(s[right]);
+            fluxes[iface] = un * (f_i + 0.5 * phi * (f_j - f_i));
+        }
+        return fluxes;
+    }
+};
+
+} // namespace
+
+TEST_CASE("Buckley-Leverett 1D FVM solver", "[bucklev1-fvm-linear]") {
+    std::cout << std::endl << "--- cfd_test [bucklev1-fvm-linear] --- " << std::endl;
+    const double tend = 0.4;
+    const double save_dt = 0.05;
+    const size_t n_cells = 50;
+    const double m = 0.5; // mu_w / mu_o
+
+    auto compute = [&](BaseProblem& worker, const std::string& out_file) {
+        std::unique_ptr<VtkUtils::TimeSeriesWriter> writer;
+        if (!out_file.empty()) {
+            writer = std::make_unique<VtkUtils::TimeSeriesWriter>(out_file);
+            writer->set_time_step(save_dt);
+            worker.save_vtk(writer->add(0.0));
+        }
+        while (worker.current_time() < tend - 1e-9) {
+            worker.step();
+            if (writer) {
+                if (auto fn = writer->add(worker.current_time()); !fn.empty()) {
+                    worker.save_vtk(fn);
+                }
+            }
+        }
+    };
+
+    auto data = std::make_shared<TestData1D>(m);
+    {
+        const double dt = 2e-3;
+        auto grid = std::make_shared<Grid1D>(0, 1, n_cells);
+        ExplicitSolver<Limiter::MINMOD> worker(grid, dt, data);
+        compute(worker, "bucklev");
+        double norm2 = worker.compute_norm2();
+        std::cout << "norm2 = " << norm2 << std::endl;
+        CHECK(norm2 == Approx(0.033591).margin(1e-6));
+    }
+}

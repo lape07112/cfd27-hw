@@ -6,6 +6,7 @@ set(SRC
     mat/sparse_matrix_solver.cpp
     mat/algebraic_bc.cpp
     mat/umfpack_solver.cpp
+    mat/nonlinear_solver.cpp
     geom/simplex.cpp
     geom/searcher.cpp
     geom/jacobi.cpp

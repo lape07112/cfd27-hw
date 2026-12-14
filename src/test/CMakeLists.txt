@@ -14,6 +14,8 @@ set(SRC
     poisson_femho_test.cpp
     poisson_femlog_test.cpp
     transport_fdm_test.cpp
+    transport_fvm_test.cpp
+    bucklev_fvm_test.cpp
 )
 
 add_executable(

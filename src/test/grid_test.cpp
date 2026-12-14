@@ -308,12 +308,12 @@ TEST_CASE("RingGrid: faces", "[ringgrid]") {
     CHECK(grid.face_area(12) == Approx(2 * std::numbers::sqrt2));
     CHECK(grid.face_center(12).x == Approx(1.0));
     CHECK(grid.face_center(12).y == Approx(1.0));
-    CHECK(grid.face_normal(12).x == Approx(-std::numbers::sqrt2 / 2.0));
-    CHECK(grid.face_normal(12).y == Approx(-std::numbers::sqrt2 / 2.0));
+    CHECK(grid.face_normal(12).x == Approx(std::numbers::sqrt2 / 2.0));
+    CHECK(grid.face_normal(12).y == Approx(std::numbers::sqrt2 / 2.0));
 
     CHECK(grid.face_area(14) == Approx(2 * std::numbers::sqrt2));
     CHECK(grid.face_center(14).x == Approx(-1.0));
     CHECK(grid.face_center(14).y == Approx(-1.0));
-    CHECK(grid.face_normal(14).x == Approx(std::numbers::sqrt2 / 2.0));
-    CHECK(grid.face_normal(14).y == Approx(std::numbers::sqrt2 / 2.0));
+    CHECK(grid.face_normal(14).x == Approx(-std::numbers::sqrt2 / 2.0));
+    CHECK(grid.face_normal(14).y == Approx(-std::numbers::sqrt2 / 2.0));
 }
