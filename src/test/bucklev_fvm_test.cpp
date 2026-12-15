@@ -327,10 +327,57 @@ private:
         return fluxes;
     }
 };
+// Task2. Courant Number upwind&minmod
+template<Limiter L>
+class CourantSolver : public ExplicitSolver<L> {
+public:
+    using ExplicitSolver<L>::ExplicitSolver;
+
+    double compute_courant_approx() const;
+
+    double compute_courant_exact() const;
+};
 
 } // namespace
 
 TEST_CASE("Buckley-Leverett 1D FVM solver", "[bucklev1-fvm-linear]") {
+    std::cout << std::endl << "--- cfd_test [bucklev1-fvm-linear] --- " << std::endl;
+    const double tend = 0.4;
+    const double save_dt = 0.05;
+    const size_t n_cells = 50;
+    const double m = 0.5; // mu_w / mu_o
+
+    auto compute = [&](BaseProblem& worker, const std::string& out_file) {
+        std::unique_ptr<VtkUtils::TimeSeriesWriter> writer;
+        if (!out_file.empty()) {
+            writer = std::make_unique<VtkUtils::TimeSeriesWriter>(out_file);
+            writer->set_time_step(save_dt);
+            worker.save_vtk(writer->add(0.0));
+        }
+        while (worker.current_time() < tend - 1e-9) {
+            worker.step();
+            if (writer) {
+                if (auto fn = writer->add(worker.current_time()); !fn.empty()) {
+                    worker.save_vtk(fn);
+                }
+            }
+        }
+    };
+
+    auto data = std::make_shared<TestData1D>(m);
+    {
+        const double dt = 2e-3;
+        auto grid = std::make_shared<Grid1D>(0, 1, n_cells);
+        ExplicitSolver<Limiter::MINMOD> worker(grid, dt, data);
+        compute(worker, "bucklev");
+        double norm2 = worker.compute_norm2();
+        std::cout << "norm2 = " << norm2 << std::endl;
+        CHECK(norm2 == Approx(0.033591).margin(1e-6));
+    }
+}
+
+// Task2. Courant Num
+TEST_CASE("Buckley-Leverett 1D FVM solver", "[bucklev1-fvm-linear-courant-num]") {
     std::cout << std::endl << "--- cfd_test [bucklev1-fvm-linear] --- " << std::endl;
     const double tend = 0.4;
     const double save_dt = 0.05;
