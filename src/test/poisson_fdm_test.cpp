@@ -4,6 +4,7 @@
 #include "cfd/mat/lodmat.hpp"
 #include "cfd/mat/sparse_matrix_solver.hpp"
 #include "cfd27_test.hpp"
+#include "cfd/grid/regular_grid2d.hpp"
 
 using namespace cfd;
 
@@ -13,6 +14,12 @@ using namespace cfd;
 
 namespace {
 
+enum class BoundaryCondition {
+    FIRST,
+    SECOND_1,
+    SECOND_2,
+};
+
 class Problem {
 public:
     // u(x) = sin(10*x^2)
@@ -21,13 +28,19 @@ public:
         return sin(10 * x * x);
     }
 
+    // du/dx = 20*x*cos(10*x^2)
+    double dudx(Point p) const {
+        double x = p.x;
+        return 20 * x * cos(10 * x * x);
+    }
+
     // -d^2 u(x)/d x^2
     double rhs(Point p) const {
         double x = p.x;
         return 400 * x * x * sin(10 * x * x) - 20 * cos(10 * x * x);
     }
 
-    Problem(size_t n_cells) : grid_(0, 1, n_cells) {}
+    Problem(size_t n_cells, BoundaryCondition bc = BoundaryCondition::FIRST) : grid_(0, 1, n_cells), bc_(bc) {}
 
     // returns norm2(u - u_exact)
     double solve() {
@@ -63,6 +76,7 @@ public:
 private:
     const Grid1D grid_;
     std::vector<double> u_;
+    BoundaryCondition bc_;
 
     CsrMatrix approximate_lhs() const {
         // constant h = x[1] - x[0]
@@ -79,21 +93,37 @@ private:
             mat.add_value(i, i, diag);
         }
         // bc
-        mat.add_value(0, 0, 1);
+        if (bc_ == BoundaryCondition::FIRST) {
+            mat.add_value(0, 0, 1);
+        } else if (bc_ == BoundaryCondition::SECOND_1) {
+            mat.add_value(0, 0, 1.0 / h);
+            mat.add_value(0, 1, -1.0 / h);
+        } else if (bc_ == BoundaryCondition::SECOND_2) {
+            mat.add_value(0, 0, 1.0 / (h * h));
+            mat.add_value(0, 1, -1.0 / (h * h));
+        } 
         mat.add_value(grid_.n_points() - 1, grid_.n_points() - 1, 1);
-
+           
         // return 'easy-to-use' sparse matrix format
         return mat.to_csr();
     }
 
     std::vector<double> approximate_rhs() const {
+        // constant h = x[1] - x[0]
+        double h = grid_.point(1).x - grid_.point(0).x;
         std::vector<double> ret(grid_.n_points());
         // internal
         for (size_t i = 1; i < grid_.n_points() - 1; ++i) {
             ret[i] = rhs(grid_.point(i));
         }
         // bc
-        ret[0] = exact_solution(grid_.point(0));
+        if (bc_ == BoundaryCondition::FIRST) {
+            ret[0] = exact_solution(grid_.point(0));
+        } else if (bc_ == BoundaryCondition::SECOND_1) {
+            ret[0] = -dudx(grid_.point(0));
+        } else if (bc_ == BoundaryCondition::SECOND_2) {
+            ret[0] = -dudx(grid_.point(0)) / h + 0.5 * rhs(grid_.point(0));
+        } 
         ret[grid_.n_points() - 1] = exact_solution(grid_.point(grid_.n_points() - 1));
 
         return ret;
@@ -150,5 +180,26 @@ TEST_CASE("Poisson 1D solver, Finite Difference Method", "[poisson1-fdm][ex3-1]"
         if (found != norm2_for_compare.end()) {
             CHECK(n2 == Approx(found->second).margin(1e-6));
         }
+    }
+}
+// Task 2. Neumann boundary conditions
+TEST_CASE("Poisson 1D solver, Neumann boundary conditions",
+          "[poisson1-fdm-neumann][ex3-1]") {
+
+    std::cout << "N norm_first norm_second" << std::endl;
+    
+    for (size_t n_cells: {
+        10, 20, 50, 100, 200, 500, 1000,
+        2000, 4000, 8000, 16000, 32000, 64000
+    }) {
+        Problem problem1(n_cells, BoundaryCondition::SECOND_1);
+        Problem problem2(n_cells, BoundaryCondition::SECOND_2);
+
+        double norm1 = problem1.solve();
+        double norm2 = problem2.solve();
+
+        std::cout << n_cells << " "
+                  << norm1 << " "
+                  << norm2 << std::endl;
     }
 }
