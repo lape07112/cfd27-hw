@@ -566,7 +566,7 @@ TEST_CASE("Transport 1D fdm solver task_3", "[transport1-fdm-task3]") {
     dynamic_view(test_sin, "sin");
     dynamic_view(test_step, "step");
 
-//    grid_convergence(test_sin,"sin");
+    grid_convergence(test_sin,"sin"); // после того как тест упадет, запустить этот тест, но закомментировав эту строку
     grid_convergence(test_step,"step");
 }
 
