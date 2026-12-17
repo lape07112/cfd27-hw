@@ -19,6 +19,10 @@
 #include <limits>
 #include <stdexcept>
 
+#include <cmath>
+
+#include <iomanip>
+
 using namespace cfd;
 
 namespace {
@@ -720,4 +724,123 @@ TEST_CASE("Buckley-Leverett metrics check", "[bucklev1-metrics-check]") {
     // Проверка метрик фронта
     CHECK(ef >= 0.0);
     CHECK(e_delta >= 0.0);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// T3. Исследование сеточной сходимости UPWIND, MINMOD, VANLEER
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CASE("Buckley-Leverett grid convergence", "[bucklev1-fvm-convergence]") {
+    std::cout << std::endl << "--- cfd_test [bucklev1-fvm-convergence] --- " << std::endl;
+
+    // Параметры расчёта
+    const double tend = 0.4;
+    const double m = 0.5;
+    const double courant = 0.05;
+
+    // Количество ячеек на самой мелкой сетке
+    const size_t n_max = 50000;
+
+    // Задание условий задачи
+    auto data = std::make_shared<TestData1D>(m);
+
+    // Размер ячейки на самой мелкой сетке
+    const double h_min = 1.0 / n_max;
+
+    // Определение шага по времени из условия c = 0.05
+    // Формула (2.84), § 3.10, стр. 107
+    const double dt_max = courant * h_min / data->v_shock();
+
+    // Корректировка шага для достижения конечного времени
+    const size_t n_steps = static_cast<size_t>(std::ceil(tend / dt_max));
+    const double dt = tend / static_cast<double>(n_steps);
+
+    // Вывод параметров расчёта
+    std::cout << "h_min = " << h_min << std::endl;
+    std::cout << "dt_max = " << dt_max << std::endl;
+    std::cout << "n_steps = " << n_steps << std::endl;
+    std::cout << "dt = " << dt << std::endl;
+
+    // T3. Сохранение результатов исследования сеточной сходимости
+    std::ofstream file("convergence.csv");
+    REQUIRE(file.is_open());
+
+    // Точность записи численных значений
+    file << std::setprecision(15);
+
+    // Заголовок таблицы
+    file << "scheme,N,h,L1,L2,ef,e_delta,c_max\n";
+    // T3. Вычисление метрик на заданной сетке
+    auto compute = [&](auto& worker, const std::string& scheme, size_t n_cells) {
+        // Максимальное число Куранта за время расчёта
+        double max_exact = 0.0;
+
+        // Временной цикл
+        for (size_t istep = 0; istep < n_steps; ++istep) {
+
+            // Вычисление точного числа Куранта
+            double c_exact = worker.compute_courant_exact();
+            max_exact = std::max(max_exact, c_exact);
+
+            worker.step();
+        }
+
+        // Вычисление норм отклонения
+        double norm1 = worker.compute_norm1();
+        double norm2 = worker.compute_norm2();
+
+        // Ошибка положения и ширина размазывания фронта
+        auto [ef, e_delta] = worker.compute_front_errors(*data);
+
+        // Размер ячейки одномерной равномерной сетки
+        const double h = 1.0 / static_cast<double>(n_cells);
+
+        // Запись результатов в CSV
+        file << scheme << "," << n_cells << "," << h << "," << norm1 << "," << norm2 << "," << ef << "," << e_delta
+             << "," << max_exact << "\n";
+
+        // Вывод результатов
+        std::cout << scheme << " " << n_cells << " " << norm1 << " " << norm2 << " " << ef << " " << e_delta << " "
+                  << max_exact << std::endl;
+
+        // Проверка результатов
+        CHECK(worker.current_time() == Approx(tend).margin(1e-9));
+        CHECK(norm1 >= 0.0);
+        CHECK(norm1 <= norm2);
+        CHECK(ef >= 0.0);
+        CHECK(e_delta >= 0.0);
+        CHECK(max_exact <= courant + 1e-10);
+
+        // Проверка числа Куранта на самой мелкой сетке
+        if (n_cells == n_max) {
+            CHECK(max_exact == Approx(courant).margin(1e-4));
+        }
+    };
+    // Заголовок таблицы результатов
+    std::cout << "\nscheme N L1 L2 ef e_delta c_max" << std::endl;
+
+    // T3. Цикл по сгущающимся сеткам
+    for (size_t n_cells: {10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000}) {
+
+        // Создание одномерной равномерной сетки
+        auto grid = std::make_shared<Grid1D>(0, 1, n_cells);
+
+        // Противопоточная схема UPWIND
+        {
+            ConvergenceSolver<Limiter::UPWIND> worker(grid, dt, data);
+            compute(worker, "UPWIND", n_cells);
+        }
+
+        // Схема с ограничителем MINMOD
+        {
+            ConvergenceSolver<Limiter::MINMOD> worker(grid, dt, data);
+            compute(worker, "MINMOD", n_cells);
+        }
+
+        // Схема с ограничителем VANLEER
+        {
+            ConvergenceSolver<Limiter::VANLEER> worker(grid, dt, data);
+            compute(worker, "VANLEER", n_cells);
+        }
+    }
 }
