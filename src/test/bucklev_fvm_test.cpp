@@ -14,6 +14,7 @@
 #include <algorithm>
 
 #include <fstream>
+#include <utility>
 
 using namespace cfd;
 
@@ -94,6 +95,16 @@ public:
     std::optional<double> boundary_value(Point p) const override {
         return (p.x < 1e-8) ? std::optional<double>(1.0) : std::nullopt;
     };
+
+    // T3. Параметры скачка насыщенности
+    // Величина скачка насыщенности s*
+    double s_shock() const {
+        return s_shock_;
+    }
+
+    double v_shock() const {
+        return v_shock_;
+    }
 
 protected:
     const double s_shock_;
@@ -369,7 +380,10 @@ double CourantSolver<L>::compute_courant_approx() const {
 
     return courant_max;
 }
+
+////////////////////////////////////////////////////////////////////////////////
 // T2. Точное число Куранта
+////////////////////////////////////////////////////////////////////////////////
 template<Limiter L>
 double CourantSolver<L>::compute_courant_exact() const {
 
@@ -426,6 +440,22 @@ double CourantSolver<L>::compute_courant_exact() const {
 
     return courant_max;
 }
+////////////////////////////////////////////////////////////////////////////////
+// T3. Исследование сеточной сходимости
+////////////////////////////////////////////////////////////////////////////////
+
+template<Limiter L>
+class ConvergenceSolver : public CourantSolver<L> {
+public:
+    // Наследование конструктора
+    using CourantSolver<L>::CourantSolver;
+
+    // Среднее абсолютное отклонение L1
+    double compute_norm1() const;
+
+    // Координаты начала и конца фронта
+    std::pair<double, double> compute_front(double s_shock) const;
+};
 
 } // namespace
 
