@@ -1,0 +1,123 @@
+N=1000 dt=0.0001 theta=1
+upw: mean_iters=1.2302
+      max_iters=2
+      norm=0.00205945
+full: mean_iters=1.2436
+      max_iters=2
+      norm=0.00206649
+
+N=2000 dt=0.0001 theta=1
+upw: mean_iters=1.283
+      max_iters=2
+      norm=0.00162698
+full: mean_iters=1.5164
+      max_iters=3
+      norm=0.00162919
+
+N=3000 dt=0.0001 theta=1
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+cfd27_test is a Catch2 v3.4.0 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+Transport 1D fdm solver task_4
+-------------------------------------------------------------------------------
+/app/src/test/transport_fdm_test.cpp:544
+...............................................................................
+
+/app/src/test/transport_fdm_test.cpp:553: FAILED:
+  CHECK_NOTHROW( compute(full, "", save_dt, tend) )
+due to unexpected exception with message:
+  Max iteration reached with r = 0.000003
+
+upw: mean_iters=1.2878
+      max_iters=2
+      norm=0.00153635
+full: mean_iters=3.05626
+      max_iters=6
+      norm=0.00027559
+
+N=5000 dt=0.0001 theta=1
+/app/src/test/transport_fdm_test.cpp:553: FAILED:
+  CHECK_NOTHROW( compute(full, "", save_dt, tend) )
+due to unexpected exception with message:
+  Max iteration reached with r = 0.000006
+
+upw: mean_iters=1.2762
+      max_iters=2
+      norm=0.00148592
+full: mean_iters=1.01869
+      max_iters=2
+      norm=2.91165e-05
+
+N=6000 dt=0.0001 theta=1
+/app/src/test/transport_fdm_test.cpp:553: FAILED:
+  CHECK_NOTHROW( compute(full, "", save_dt, tend) )
+due to unexpected exception with message:
+  Max iteration reached with r = 0.000023
+
+upw: mean_iters=1.2674
+      max_iters=2
+      norm=0.00147652
+full: mean_iters=1
+      max_iters=1
+      norm=1.72122e-05
+
+N=7000 dt=0.0001 theta=1
+/app/src/test/transport_fdm_test.cpp:553: FAILED:
+  CHECK_NOTHROW( compute(full, "", save_dt, tend) )
+due to unexpected exception with message:
+  Max iteration reached with r = 0.000041
+
+upw: mean_iters=1.2596
+      max_iters=2
+      norm=0.00147062
+full: mean_iters=1
+      max_iters=1
+      norm=1.93242e-05
+
+N=8000 dt=0.0001 theta=1
+/app/src/test/transport_fdm_test.cpp:553: FAILED:
+  CHECK_NOTHROW( compute(full, "", save_dt, tend) )
+due to unexpected exception with message:
+  Max iteration reached with r = 0.000055
+
+upw: mean_iters=1.2524
+      max_iters=2
+      norm=0.00146664
+full: mean_iters=1
+      max_iters=1
+      norm=2.19525e-05
+
+N=9000 dt=0.0001 theta=1
+/app/src/test/transport_fdm_test.cpp:553: FAILED:
+  CHECK_NOTHROW( compute(full, "", save_dt, tend) )
+due to unexpected exception with message:
+  Max iteration reached with r = 0.000065
+
+upw: mean_iters=1.2456
+      max_iters=2
+      norm=0.00146381
+full: mean_iters=1
+      max_iters=1
+      norm=2.40748e-05
+
+N=10000 dt=0.0001 theta=1
+/app/src/test/transport_fdm_test.cpp:553: FAILED:
+  CHECK_NOTHROW( compute(full, "", save_dt, tend) )
+due to unexpected exception with message:
+  Max iteration reached with r = 0.000074
+
+upw: mean_iters=1.2386
+      max_iters=2
+      norm=0.00146171
+full: mean_iters=1
+      max_iters=1
+      norm=2.52019e-05
+===============================================================================
+test cases:  1 |  0 passed | 1 failed
+assertions: 18 | 11 passed | 7 failed
+
+DONE
+user@07049d17623d:/app/build-release/bin$
