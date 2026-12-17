@@ -13,6 +13,8 @@
 #include "utils/tvd_limiter.hpp"
 #include <algorithm>
 
+#include <fstream>
+
 using namespace cfd;
 
 namespace {
@@ -327,16 +329,103 @@ private:
         return fluxes;
     }
 };
-// Task2. Courant Number upwind&minmod
+// Task2. Courant Number upwind & minmod
 template<Limiter L>
 class CourantSolver : public ExplicitSolver<L> {
 public:
     using ExplicitSolver<L>::ExplicitSolver;
 
     double compute_courant_approx() const;
-
     double compute_courant_exact() const;
 };
+// T2. Приближённое число Куранта
+template<Limiter L>
+double CourantSolver<L>::compute_courant_approx() const {
+
+    const size_t n_cells = this->grid_->n_cells();
+
+    double courant_max = 0.0;
+
+    for (size_t icell = 0; icell < n_cells; ++icell) {
+
+        // s - водонасыщенность (в ячейке)
+        double s = this->s_[icell];
+
+        double h = this->grid_->cell_volume(icell);
+
+        // точка центра ячейки
+        Point p = this->grid_->cell_center(icell);
+        // скорость
+        Vector u = this->test_data_->velocity(p);
+
+        // скорость нелинейного переноса
+        double a = u.x * this->test_data_->dflux_ds(s);
+
+        // локальное число Куранта
+        double ci = this->dt_ * std::abs(a) / h;
+
+        courant_max = std::max(courant_max, ci);
+    }
+
+    return courant_max;
+}
+// T2. Точное число Куранта
+template<Limiter L>
+double CourantSolver<L>::compute_courant_exact() const {
+
+    const size_t n_cells = this->grid_->n_cells();
+    const size_t n_faces = this->grid_->n_faces();
+
+    // выходящий расход для каждой ячейки
+    std::vector<double> outflow(n_cells, 0.0);
+
+    // 1. Вычисление выходящих расходов по граням
+    for (size_t iface = 0; iface < n_faces; ++iface) {
+
+        auto [cell_left, cell_right] = this->grid_->tab_face_cell(iface);
+
+        double un = this->un_[iface];
+
+        // площадь грани
+        double area = this->grid_->face_area(iface);
+
+        // выходящий расход из левой ячейки
+        if (cell_left != INVALID_INDEX) {
+            outflow[cell_left] += std::max(un, 0.0) * area;
+        }
+
+        // для правой ячейки
+        if (cell_right != INVALID_INDEX) {
+            outflow[cell_right] += std::max(-un, 0.0) * area;
+        }
+    }
+
+    // 2. Вычисление диагональных элементов матрицы переноса
+    //    и глобального числа Куранта
+    double courant_max = 0.0;
+    for (size_t icell = 0; icell < n_cells; ++icell) {
+
+        double s = this->s_[icell];
+        double vol = this->grid_->cell_volume(icell);
+
+        // Вычисление отношения f(s_i)/s_i
+        // При s = 0 используем предел f(s)/s -> 0
+        double ratio = 0.0;
+
+        if (s > 0.0) {
+            ratio = this->test_data_->flux(s) / s;
+        }
+        // диагональный элемент матрицы переноса
+        double lii = -outflow[icell] * ratio;
+
+        // локальное число Куранта
+        double ci = this->dt_ * std::abs(lii) / vol;
+
+        courant_max = std::max(courant_max, ci);
+    }
+
+    return courant_max;
+}
 
 } // namespace
 
@@ -377,38 +466,61 @@ TEST_CASE("Buckley-Leverett 1D FVM solver", "[bucklev1-fvm-linear]") {
 }
 
 // Task2. Courant Num
-TEST_CASE("Buckley-Leverett 1D FVM solver", "[bucklev1-fvm-linear-courant-num]") {
-    std::cout << std::endl << "--- cfd_test [bucklev1-fvm-linear] --- " << std::endl;
-    const double tend = 0.4;
-    const double save_dt = 0.05;
-    const size_t n_cells = 50;
-    const double m = 0.5; // mu_w / mu_o
+TEST_CASE("Buckley-Leverett Courant number 1D", "[bucklev1-fvm-courant]") {
+    std::cout << std::endl << "--- cfd_test [bucklev1-fvm-courant] --- " << std::endl;
 
-    auto compute = [&](BaseProblem& worker, const std::string& out_file) {
-        std::unique_ptr<VtkUtils::TimeSeriesWriter> writer;
-        if (!out_file.empty()) {
-            writer = std::make_unique<VtkUtils::TimeSeriesWriter>(out_file);
-            writer->set_time_step(save_dt);
-            worker.save_vtk(writer->add(0.0));
-        }
+    const double tend = 0.4;
+    const size_t n_cells = 50;
+    const double m = 0.5;
+    const double dt = 2e-3;
+
+    auto compute = [&](auto& worker, const std::string& out_file, double limit) {
+        std::ofstream file(out_file);
+        REQUIRE(file.is_open());
+
+        file << "time,c_exact,c_approx\n";
+
+        double max_exact = 0.0;
+        double max_approx = 0.0;
+
         while (worker.current_time() < tend - 1e-9) {
+
+            double c_exact = worker.compute_courant_exact();
+            double c_approx = worker.compute_courant_approx();
+
+            max_exact = std::max(max_exact, c_exact);
+            max_approx = std::max(max_approx, c_approx);
+
+            file << worker.current_time() << "," << c_exact << "," << c_approx << "\n";
+
             worker.step();
-            if (writer) {
-                if (auto fn = writer->add(worker.current_time()); !fn.empty()) {
-                    worker.save_vtk(fn);
-                }
-            }
         }
+
+        std::cout << "max_exact = " << max_exact << std::endl;
+        std::cout << "max_approx = " << max_approx << std::endl;
+
+        // проверка условий устойчивости
+        CHECK(max_exact <= limit);
+        CHECK(max_approx <= limit);
     };
 
     auto data = std::make_shared<TestData1D>(m);
+
     {
-        const double dt = 2e-3;
+        std::cout << "UPWIND" << std::endl;
+
         auto grid = std::make_shared<Grid1D>(0, 1, n_cells);
-        ExplicitSolver<Limiter::MINMOD> worker(grid, dt, data);
-        compute(worker, "bucklev");
-        double norm2 = worker.compute_norm2();
-        std::cout << "norm2 = " << norm2 << std::endl;
-        CHECK(norm2 == Approx(0.033591).margin(1e-6));
+        CourantSolver<Limiter::UPWIND> worker(grid, dt, data);
+
+        compute(worker, "courant_upwind.csv", 1.0);
+    }
+
+    {
+        std::cout << "MINMOD" << std::endl;
+
+        auto grid = std::make_shared<Grid1D>(0, 1, n_cells);
+        CourantSolver<Limiter::MINMOD> worker(grid, dt, data);
+
+        compute(worker, "courant_minmod.csv", 0.5);
     }
 }
