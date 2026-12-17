@@ -16,6 +16,9 @@
 #include <fstream>
 #include <utility>
 
+#include <limits>
+#include <stdexcept>
+
 using namespace cfd;
 
 namespace {
@@ -455,7 +458,102 @@ public:
 
     // Координаты начала и конца фронта
     std::pair<double, double> compute_front(double s_shock) const;
+
+    // Ошибка положения и ширина размазывания фронта
+    std::pair<double, double> compute_front_errors(const TestData1D& data) const;
 };
+
+// Среднее абсолютное отклонение L1
+template<Limiter L>
+double ConvergenceSolver<L>::compute_norm1() const {
+
+    const size_t n_cells = this->grid_->n_cells();
+
+    double norm1 = 0.0;
+    double full_vol = 0.0;
+
+    // Обход всех физических ячеек сетки
+    for (size_t icell = 0; icell < n_cells; ++icell) {
+
+        // Отклонение численного решения от точного
+        double diff = this->s_[icell] - this->test_data_->exact_solution(this->grid_->cell_center(icell), this->time_);
+
+        // Объём ячейки
+        double vol = this->grid_->cell_volume(icell);
+
+        // Суммирование абсолютных отклонений с учётом объёма
+        norm1 += vol * std::abs(diff);
+
+        // Полный объём расчётной области
+        full_vol += vol;
+    }
+
+    return norm1 / full_vol;
+}
+
+// T3. Определение начала и конца фронта водонасыщенности
+template<Limiter L>
+std::pair<double, double> ConvergenceSolver<L>::compute_front(double s_shock) const {
+
+    const size_t n_cells = this->grid_->n_cells();
+
+    // Пороговые значения водонасыщенности
+    const double s0 = 0.9 * s_shock;
+    const double s1 = 0.05 * s_shock;
+
+    // Начальные значения координат границ фронта
+    double x0 = std::numeric_limits<double>::max();
+    double x1 = std::numeric_limits<double>::max();
+
+    // Обход всех физических ячеек сетки
+    for (size_t icell = 0; icell < n_cells; ++icell) {
+
+        // Водонасыщенность в ячейке
+        double s = this->s_[icell];
+
+        // Координата центра ячейки
+        double x = this->grid_->cell_center(icell).x;
+
+        // Начало фронта: s_i < 0.9*s*
+        if (s < s0) {
+            x0 = std::min(x0, x);
+        }
+
+        // Конец фронта: s_i < 0.05*s*
+        if (s < s1) {
+            x1 = std::min(x1, x);
+        }
+    }
+
+    // Проверка наличия обеих границ фронта
+    if (x0 >= std::numeric_limits<double>::max() || x1 >= std::numeric_limits<double>::max()) {
+        throw std::runtime_error("Front boundaries not found");
+    }
+
+    return {x0, x1};
+}
+
+// T3. Ошибка положения и ширина размазывания фронта
+template<Limiter L>
+std::pair<double, double> ConvergenceSolver<L>::compute_front_errors(const TestData1D& data) const {
+
+    // Координаты начала и конца фронта
+    auto [x0, x1] = compute_front(data.s_shock());
+
+    // Численное положение фронта
+    double xf = (x0 + x1) / 2.0;
+
+    // Точное положение фронта
+    double xf_exact = data.v_shock() * this->time_;
+
+    // Ошибка определения положения фронта
+    double ef = std::abs(xf_exact - xf);
+
+    // Ширина размазывания фронта
+    double e_delta = x1 - x0;
+
+    return {ef, e_delta};
+}
 
 } // namespace
 
@@ -553,4 +651,73 @@ TEST_CASE("Buckley-Leverett Courant number 1D", "[bucklev1-fvm-courant]") {
 
         compute(worker, "courant_minmod.csv", 0.5);
     }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// T3. Проверка метрик L1, L2, ef, e_delta
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CASE("Buckley-Leverett metrics check", "[bucklev1-metrics-check]") {
+    std::cout << std::endl << "--- cfd_test [bucklev1-metrics-check] --- " << std::endl;
+
+    // Параметры расчёта
+    const double tend = 0.4;
+    const size_t n_cells = 50;
+    const double m = 0.5;
+    const double dt = 2e-3;
+
+    // Создание сетки и задание условий задачи
+    auto grid = std::make_shared<Grid1D>(0, 1, n_cells);
+    auto data = std::make_shared<TestData1D>(m);
+
+    // Создание решателя с ограничителем MINMOD
+    ConvergenceSolver<Limiter::MINMOD> worker(grid, dt, data);
+
+    // Временной цикл
+    while (worker.current_time() < tend - 1e-9) {
+        worker.step();
+    }
+
+    // Вычисление норм отклонения
+    double norm1 = worker.compute_norm1();
+    double norm2 = worker.compute_norm2();
+
+    // Определение границ фронта
+    auto [x0, x1] = worker.compute_front(data->s_shock());
+
+    // Численное и точное положение фронта
+    double xf = (x0 + x1) / 2.0;
+    double xf_exact = data->v_shock() * worker.current_time();
+
+    // Ошибка положения и ширина размазывания фронта
+    auto [ef, e_delta] = worker.compute_front_errors(*data);
+
+    // Вывод результатов
+    std::cout << "norm1 = " << norm1 << std::endl;
+    std::cout << "norm2 = " << norm2 << std::endl;
+
+    std::cout << "s_shock = " << data->s_shock() << std::endl;
+    std::cout << "v_shock = " << data->v_shock() << std::endl;
+
+    std::cout << "x0 = " << x0 << std::endl;
+    std::cout << "x1 = " << x1 << std::endl;
+    std::cout << "xf = " << xf << std::endl;
+    std::cout << "xf_exact = " << xf_exact << std::endl;
+
+    std::cout << "ef = " << ef << std::endl;
+    std::cout << "e_delta = " << e_delta << std::endl;
+
+    // Проверка норм отклонения
+    CHECK(norm1 >= 0.0);
+    CHECK(norm1 <= norm2);
+    CHECK(norm2 == Approx(0.033591).margin(1e-6));
+
+    // Проверка координат границ фронта
+    CHECK(x0 >= 0.0);
+    CHECK(x0 <= x1);
+    CHECK(x1 <= 1.0);
+
+    // Проверка метрик фронта
+    CHECK(ef >= 0.0);
+    CHECK(e_delta >= 0.0);
 }
