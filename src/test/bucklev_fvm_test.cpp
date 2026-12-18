@@ -1062,9 +1062,9 @@ TEST_CASE("Buckley-Leverett triangular grid convergence", "[bucklev2-fvm-converg
     // Числа в именах задают желаемое количество ячеек. В CSV пишем фактическое.
     std::vector<std::shared_ptr<UnstructuredGrid2D>> grids;
     double max_rate = 0.0;
-    for (int n: {100, 225, 400, 900, 1600, 2500, 4900}) {
+    for (size_t n_cells: {10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000}) {
         auto grid =
-            UnstructuredGrid2D::vtk_read_p(test_directory_file("bucklev/trigrid_" + std::to_string(n) + ".vtk"), true);
+            UnstructuredGrid2D::vtk_read_p(test_directory_file("bucklev/trigrid_" + std::to_string(n_cells) + ".vtk"), true);
         REQUIRE(grid->n_cells() > 0);
         grids.push_back(grid);
 
