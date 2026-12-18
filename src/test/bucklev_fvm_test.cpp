@@ -869,8 +869,8 @@ struct Results {
 
 // T4. Общая процедура расчёта для 1D и 2D
 template<Limiter L>
-Results compute(ConvergenceSolver<L>& worker, const TestData1D& data, double tend,
-                double save_dt, const std::string& out_file) {
+Results compute(ConvergenceSolver<L>& worker, const TestData1D& data, double tend, double save_dt,
+                const std::string& out_file) {
     Results result;
 
     // Как в пункте 1, пустое имя отключает запись VTK
@@ -917,8 +917,8 @@ Results compute(ConvergenceSolver<L>& worker, const TestData1D& data, double ten
 }
 
 void write_result(std::ostream& out, const char* scheme, const char* dim, const Results& r) {
-    out << scheme << "," << dim << "," << r.norm1 << "," << r.norm2 << "," << r.ef << ","
-        << r.e_delta << "," << r.max_exact << "," << r.max_approx << "\n";
+    out << scheme << "," << dim << "," << r.norm1 << "," << r.norm2 << "," << r.ef << "," << r.e_delta << ","
+        << r.max_exact << "," << r.max_approx << "\n";
 }
 } // namespace
 
@@ -1063,8 +1063,8 @@ TEST_CASE("Buckley-Leverett triangular grid convergence", "[bucklev2-fvm-converg
     std::vector<std::shared_ptr<UnstructuredGrid2D>> grids;
     double max_rate = 0.0;
     for (int n: {100, 225, 400, 900, 1600, 2500, 4900}) {
-        auto grid = UnstructuredGrid2D::vtk_read_p(
-            test_directory_file("bucklev/trigrid_" + std::to_string(n) + ".vtk"), true);
+        auto grid =
+            UnstructuredGrid2D::vtk_read_p(test_directory_file("bucklev/trigrid_" + std::to_string(n) + ".vtk"), true);
         REQUIRE(grid->n_cells() > 0);
         grids.push_back(grid);
 
@@ -1111,8 +1111,8 @@ TEST_CASE("Buckley-Leverett triangular grid convergence", "[bucklev2-fvm-converg
             CHECK(r.norm1 <= r.norm2 + 1e-12);
             CHECK(r.ef >= 0.0);
             CHECK(r.e_delta >= 0.0);
-            file << scheme << "," << n << "," << h << "," << r.norm1 << "," << r.norm2 << ","
-                 << r.ef << "," << r.e_delta << "," << r.max_exact << "," << r.max_approx << "," << dt << "\n";
+            file << scheme << "," << n << "," << h << "," << r.norm1 << "," << r.norm2 << "," << r.ef << ","
+                 << r.e_delta << "," << r.max_exact << "," << r.max_approx << "," << dt << "\n";
         };
         run.operator()<Limiter::UPWIND>("UPWIND");
         run.operator()<Limiter::MINMOD>("MINMOD");
