@@ -14,6 +14,8 @@
 #include "utils/tvd_limiter.hpp"
 #include <algorithm>
 
+#include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <utility>
 
@@ -215,18 +217,22 @@ private:
 ////////////////////////////////////////////////////////////////////////////////
 // BaseProblem
 ////////////////////////////////////////////////////////////////////////////////
+enum class SaturationBounds { Unchecked, Conservative };
+
 class BaseProblem {
 public:
     virtual ~BaseProblem() = default;
 
-    BaseProblem(std::shared_ptr<IGrid> grid, double dt, std::shared_ptr<BaseTestData> test_data)
+    BaseProblem(std::shared_ptr<IGrid> grid, double dt, std::shared_ptr<BaseTestData> test_data,
+                SaturationBounds bounds = SaturationBounds::Unchecked)
         : grid_(grid),
           ecol_(*grid_),
           grad_computer_(std::make_shared<GaussLinearFvmCellGradient>(*grid_, ecol_)),
           dt_(dt),
           test_data_(test_data),
           s_(ecol_.size(), 0.0),
-          un_(grid_->n_faces(), 0.0) {
+          un_(grid_->n_faces(), 0.0),
+          bounds_(bounds) {
 
         for (size_t icolloc = 0; icolloc < ecol_.size(); ++icolloc) {
             s_[icolloc] = test_data_->init_solution(ecol_.points[icolloc]);
@@ -239,25 +245,57 @@ public:
         }
 
         update_bc();
+        if (bounds_ == SaturationBounds::Conservative) {
+            check_upwind_cfl();
+            check_saturation();
+        }
     }
 
     void step() {
         time_ += dt_;
         // fluxes
         std::vector<double> fluxes = compute_face_fluxes(s_);
+        if (bounds_ == SaturationBounds::Conservative) {
+            limit_face_corrections(fluxes);
+        }
 
-        // solve
-        for (size_t iface = 0; iface < grid_->n_faces(); ++iface) {
-            auto [cell_left, cell_right] = grid_->tab_face_cell(iface);
-            double f = fluxes[iface] * grid_->face_area(iface);
-            if (cell_left != INVALID_INDEX) {
-                s_[cell_left] -= dt_ / grid_->cell_volume(cell_left) * f;
+        if (bounds_ == SaturationBounds::Conservative) {
+            // Суммируем переносы в единицах массы до деления на объём.
+            // Это уменьшает погрешность в ячейках с насыщенностью около 1.
+            std::vector<double> mass_change(grid_->n_cells(), 0.0);
+            for (size_t face = 0; face < grid_->n_faces(); ++face) {
+                const auto [left, right] = grid_->tab_face_cell(face);
+                const double transfer = dt_ * grid_->face_area(face) * fluxes[face];
+                if (left != INVALID_INDEX) {
+                    mass_change[left] -= transfer;
+                }
+                if (right != INVALID_INDEX) {
+                    mass_change[right] += transfer;
+                }
             }
-            if (cell_right != INVALID_INDEX) {
-                s_[cell_right] += dt_ / grid_->cell_volume(cell_right) * f;
+            for (size_t cell = 0; cell < grid_->n_cells(); ++cell) {
+                s_[cell] += mass_change[cell] / grid_->cell_volume(cell);
+            }
+            check_saturation();
+        } else {
+            // Исходное обновление для остальных заданий.
+            for (size_t iface = 0; iface < grid_->n_faces(); ++iface) {
+                auto [cell_left, cell_right] = grid_->tab_face_cell(iface);
+                double f = fluxes[iface] * grid_->face_area(iface);
+                if (cell_left != INVALID_INDEX) {
+                    s_[cell_left] -= dt_ / grid_->cell_volume(cell_left) * f;
+                }
+                if (cell_right != INVALID_INDEX) {
+                    s_[cell_right] += dt_ / grid_->cell_volume(cell_right) * f;
+                }
             }
         }
         update_bc();
+    }
+
+    std::pair<double, double> saturation_range() const {
+        const auto [lo, hi] = std::minmax_element(s_.begin(), s_.begin() + grid_->n_cells());
+        return {*lo, *hi};
     }
 
     void save_vtk(const std::string& filename) const {
@@ -310,6 +348,111 @@ protected:
     }
 
     virtual std::vector<double> compute_face_fluxes(const std::vector<double>& s) const = 0;
+
+private:
+    const SaturationBounds bounds_;
+    static constexpr double bound_tol_ = 1e-10;
+
+    void check_upwind_cfl() const {
+        // Для монотонного потока и дивергентно-свободной скорости:
+        // dt * max(f') * sum(outgoing face rates) / volume <= 1.
+        std::vector<double> outflow(grid_->n_cells(), 0.0);
+        for (size_t face = 0; face < grid_->n_faces(); ++face) {
+            const auto [left, right] = grid_->tab_face_cell(face);
+            const size_t donor = un_[face] >= 0.0 ? left : right;
+            if (donor != INVALID_INDEX) {
+                outflow[donor] += std::abs(un_[face]) * grid_->face_area(face);
+            }
+        }
+        const double max_slope = test_data_->max_dflux_ds(0.0, 1.0);
+        for (size_t cell = 0; cell < grid_->n_cells(); ++cell) {
+            const double c = dt_ * max_slope * outflow[cell] / grid_->cell_volume(cell);
+            if (!(c <= 1.0)) {
+                throw std::runtime_error("T5: UPWIND CFL > 1; reduce dt");
+            }
+        }
+    }
+
+    static bool is_bounded(double s) {
+        return s >= -bound_tol_ && s <= 1.0 + bound_tol_;
+    }
+
+    void check_saturation() const {
+        for (size_t cell = 0; cell < grid_->n_cells(); ++cell) {
+            if (!is_bounded(s_[cell])) {
+                throw std::runtime_error("T5: saturation outside [0,1] in cell " +
+                                         std::to_string(cell) + ", t=" + std::to_string(time_));
+            }
+        }
+    }
+
+    void limit_face_corrections(std::vector<double>& fluxes) const {
+        const size_t n = grid_->n_cells();
+        const size_t faces = grid_->n_faces();
+        // Низкопорядковая масса и суммарные запрошенные поправки по знакам.
+        std::vector<double> mass(n), incoming(n, 0.0), outgoing(n, 0.0);
+        std::vector<double> low_flux(faces), correction(faces, 0.0);
+        for (size_t cell = 0; cell < n; ++cell) {
+            mass[cell] = s_[cell] * grid_->cell_volume(cell);
+        }
+
+        for (size_t face = 0; face < faces; ++face) {
+            const auto [left, right] = grid_->tab_face_cell(face);
+            const auto [left_colloc, right_colloc] = ecol_.tab_face_colloc(face);
+            const size_t upwind = un_[face] >= 0.0 ? left_colloc : right_colloc;
+            low_flux[face] = un_[face] * test_data_->flux(s_[upwind]);
+            const double scale = dt_ * grid_->face_area(face);
+            const double transfer = scale * low_flux[face];
+            if (left != INVALID_INDEX) {
+                mass[left] -= transfer;
+            }
+            if (right != INVALID_INDEX) {
+                mass[right] += transfer;
+            }
+            // На физической границе сохраняем базовый поток.
+            if (left == INVALID_INDEX || right == INVALID_INDEX) {
+                continue;
+            }
+
+            const double extra = scale * (fluxes[face] - low_flux[face]);
+            correction[face] = extra;
+            if (extra >= 0.0) {
+                outgoing[left] += extra;
+                incoming[right] += extra;
+            } else {
+                incoming[left] -= extra;
+                outgoing[right] -= extra;
+            }
+        }
+
+        // Разрешённые доли запрошенного притока/оттока, а не обрезка решения.
+        for (size_t cell = 0; cell < n; ++cell) {
+            const double volume = grid_->cell_volume(cell);
+            if (!is_bounded(mass[cell] / volume)) {
+                throw std::runtime_error("T5: UPWIND update outside [0,1]; check CFL and boundary data");
+            }
+            // Несколько единиц машинной точности для арифметики по граням.
+            const double roundoff = 16.0 * std::numeric_limits<double>::epsilon() * volume;
+            incoming[cell] = incoming[cell] > 0.0
+                ? std::clamp((volume - mass[cell] - roundoff) / incoming[cell], 0.0, 1.0) : 1.0;
+            outgoing[cell] = outgoing[cell] > 0.0
+                ? std::clamp((mass[cell] - roundoff) / outgoing[cell], 0.0, 1.0) : 1.0;
+        }
+
+        for (size_t face = 0; face < faces; ++face) {
+            const auto [left, right] = grid_->tab_face_cell(face);
+            if (left == INVALID_INDEX || right == INVALID_INDEX) {
+                fluxes[face] = low_flux[face];
+                continue;
+            }
+            // Один и тот же множитель для обеих ячеек: сколько одна теряет,
+            // столько же другая получает.
+            const double alpha = correction[face] >= 0.0
+                ? std::min(outgoing[left], incoming[right])
+                : std::min(outgoing[right], incoming[left]);
+            fluxes[face] = low_flux[face] + alpha * (fluxes[face] - low_flux[face]);
+        }
+    }
 };
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -318,8 +461,9 @@ protected:
 template<Limiter L>
 class ExplicitSolver : public BaseProblem {
 public:
-    ExplicitSolver(std::shared_ptr<IGrid> grid, double dt, std::shared_ptr<BaseTestData> data)
-        : BaseProblem(grid, dt, data) {}
+    ExplicitSolver(std::shared_ptr<IGrid> grid, double dt, std::shared_ptr<BaseTestData> data,
+                   SaturationBounds bounds = SaturationBounds::Unchecked)
+        : BaseProblem(grid, dt, data, bounds) {}
 
 private:
     std::vector<double> compute_face_fluxes(const std::vector<double>& s) const override {
@@ -1028,10 +1172,15 @@ TEST_CASE("Buckley-Leverett 2D triangular grid", "[bucklev2-fvm-unstructured]") 
     // Каждой схеме соответствует своя серия из девяти кадров
     auto run = [&]<Limiter L>(const char* scheme, const char* stem) {
         INFO("Scheme: " << scheme);
-        ConvergenceSolver<L> worker(grid, dt, data);
+        ConvergenceSolver<L> worker(grid, dt, data, SaturationBounds::Conservative);
         const Results r = compute(worker, *data, tend, save_dt, stem);
+        const auto [s_min, s_max] = worker.saturation_range();
+        CHECK(s_min >= -1e-10);
+        CHECK(s_max <= 1.0 + 1e-10);
         write_result(file, scheme, "2D", r);
         write_result(std::cout, scheme, "2D", r);
+        std::cout << scheme << " saturation range at t=" << worker.current_time()
+                  << ": [" << s_min << ", " << s_max << "]\n";
 
         CHECK(worker.current_time() == Approx(tend).margin(1e-9));
         CHECK(r.norm1 >= 0.0);
@@ -1062,9 +1211,15 @@ TEST_CASE("Buckley-Leverett triangular grid convergence", "[bucklev2-fvm-converg
     // Числа в именах задают желаемое количество ячеек. В CSV пишем фактическое.
     std::vector<std::shared_ptr<UnstructuredGrid2D>> grids;
     double max_rate = 0.0;
+    const char* external_grid_dir = std::getenv("CFD310_GRID_DIR");
     for (size_t n_cells: {10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000}) {
-        auto grid =
-            UnstructuredGrid2D::vtk_read_p(test_directory_file("bucklev/trigrid_" + std::to_string(n_cells) + ".vtk"), true);
+        const std::string name = "trigrid_" + std::to_string(n_cells) + ".vtk";
+        const std::filesystem::path mesh = (external_grid_dir && *external_grid_dir)
+            ? std::filesystem::path(external_grid_dir) / name
+            : std::filesystem::path(test_directory_file("bucklev/" + name));
+        INFO("T5 grid: " << mesh << ". If the grid is missing, set CFD310_GRID_DIR to the directory containing the trigrid_*.vtk files.");
+        REQUIRE(std::filesystem::is_regular_file(mesh));
+        auto grid = UnstructuredGrid2D::vtk_read_p(mesh.string(), true);
         REQUIRE(grid->n_cells() > 0);
         grids.push_back(grid);
 
@@ -1102,9 +1257,12 @@ TEST_CASE("Buckley-Leverett triangular grid convergence", "[bucklev2-fvm-converg
         const double h = 1.0 / std::sqrt(static_cast<double>(n));
         auto run = [&]<Limiter L>(const char* scheme) {
             INFO("Scheme: " << scheme << ", N = " << n);
-            ConvergenceSolver<L> worker(grid, dt, data);
+            ConvergenceSolver<L> worker(grid, dt, data, SaturationBounds::Conservative);
             // Для сходимости сохраняем только метрики, без кадров VTK
             const Results r = compute(worker, *data, tend, 0.0, "");
+            const auto [s_min, s_max] = worker.saturation_range();
+            CHECK(s_min >= -1e-10);
+            CHECK(s_max <= 1.0 + 1e-10);
             CHECK(worker.current_time() == Approx(tend).margin(1e-9));
             CHECK(r.max_exact <= target + 1e-10);
             CHECK(r.norm1 >= 0.0);
