@@ -10,6 +10,7 @@
 #include "cfd/mat/nonlinear_solver.hpp"
 #include "cfd/mat/sparse_matrix_solver.hpp"
 #include "cfd27_test.hpp"
+#include "utils/filesystem.hpp"
 #include "utils/tvd_limiter.hpp"
 #include <algorithm>
 
@@ -854,6 +855,73 @@ TEST_CASE("Buckley-Leverett grid convergence", "[bucklev1-fvm-convergence]") {
     }
 }
 
+// T4 и T5. Общие процедуры для регулярной и треугольной сеток
+namespace {
+// T4. Результаты расчёта
+struct Results {
+    double norm1 = 0.0;
+    double norm2 = 0.0;
+    double ef = 0.0;
+    double e_delta = 0.0;
+    double max_exact = 0.0;
+    double max_approx = 0.0;
+};
+
+// T4. Общая процедура расчёта для 1D и 2D
+template<Limiter L>
+Results compute(ConvergenceSolver<L>& worker, const TestData1D& data, double tend,
+                double save_dt, const std::string& out_file) {
+    Results result;
+
+    // Как в пункте 1, пустое имя отключает запись VTK
+    std::unique_ptr<VtkUtils::TimeSeriesWriter> writer;
+    if (!out_file.empty()) {
+        writer = std::make_unique<VtkUtils::TimeSeriesWriter>(out_file);
+        writer->set_time_step(save_dt);
+        worker.save_vtk(writer->add(0.0));
+    }
+
+    // Временной цикл
+    while (worker.current_time() < tend - 1e-9) {
+
+        // Глобальные числа Куранта на текущем временном слое
+        double c_exact = worker.compute_courant_exact();
+        double c_approx = worker.compute_courant_approx();
+
+        // Максимальные числа Куранта за время расчёта
+        result.max_exact = std::max(result.max_exact, c_exact);
+        result.max_approx = std::max(result.max_approx, c_approx);
+
+        // Переход на следующий временной слой
+        worker.step();
+
+        // Сохранение решения через заданный интервал времени
+        if (writer) {
+            if (auto fn = writer->add(worker.current_time()); !fn.empty()) {
+                worker.save_vtk(fn);
+            }
+        }
+    }
+
+    // Вычисление норм отклонения
+    result.norm1 = worker.compute_norm1();
+    result.norm2 = worker.compute_norm2();
+
+    // Ошибка положения и ширина размазывания фронта
+    auto [ef, e_delta] = worker.compute_front_errors(data);
+
+    result.ef = ef;
+    result.e_delta = e_delta;
+
+    return result;
+}
+
+void write_result(std::ostream& out, const char* scheme, const char* dim, const Results& r) {
+    out << scheme << "," << dim << "," << r.norm1 << "," << r.norm2 << "," << r.ef << ","
+        << r.e_delta << "," << r.max_exact << "," << r.max_approx << "\n";
+}
+} // namespace
+
 ////////////////////////////////////////////////////////////////////////////////
 // T4. Сравнение одномерного и двумерного решений на регулярной сетке
 ////////////////////////////////////////////////////////////////////////////////
@@ -869,65 +937,8 @@ TEST_CASE("Buckley-Leverett 2D regular grid", "[bucklev2-fvm-regular]") {
     const double dt = 2e-3;
     const double save_dt = 0.05;
 
-    // T4. Результаты расчёта
-    struct Results {
-        double norm1 = 0.0;
-        double norm2 = 0.0;
-        double ef = 0.0;
-        double e_delta = 0.0;
-        double max_exact = 0.0;
-        double max_approx = 0.0;
-    };
-
     // Задание условий задачи
     auto data = std::make_shared<TestData1D>(m);
-
-    // T4. Общая процедура расчёта для 1D и 2D
-    auto compute = [&](auto& worker, const std::string& out_file) {
-        Results result;
-
-        // Как в пункте 1, пустое имя отключает запись VTK
-        std::unique_ptr<VtkUtils::TimeSeriesWriter> writer;
-        if (!out_file.empty()) {
-            writer = std::make_unique<VtkUtils::TimeSeriesWriter>(out_file);
-            writer->set_time_step(save_dt);
-            worker.save_vtk(writer->add(0.0));
-        }
-
-        // Временной цикл
-        while (worker.current_time() < tend - 1e-9) {
-
-            // Глобальные числа Куранта на текущем временном слое
-            double c_exact = worker.compute_courant_exact();
-            double c_approx = worker.compute_courant_approx();
-
-            // Максимальные числа Куранта за время расчёта
-            result.max_exact = std::max(result.max_exact, c_exact);
-            result.max_approx = std::max(result.max_approx, c_approx);
-
-            // Переход на следующий временной слой
-            worker.step();
-
-            // Сохранение решения через заданный интервал времени
-            if (writer) {
-                if (auto fn = writer->add(worker.current_time()); !fn.empty()) {
-                    worker.save_vtk(fn);
-                }
-            }
-        }
-
-        // Вычисление норм отклонения
-        result.norm1 = worker.compute_norm1();
-        result.norm2 = worker.compute_norm2();
-
-        // Ошибка положения и ширина размазывания фронта
-        auto [ef, e_delta] = worker.compute_front_errors(*data);
-
-        result.ef = ef;
-        result.e_delta = e_delta;
-
-        return result;
-    };
 
     // Создание одномерной сетки
     auto grid1d = std::make_shared<Grid1D>(0, 1, nx);
@@ -950,11 +961,6 @@ TEST_CASE("Buckley-Leverett 2D regular grid", "[bucklev2-fvm-regular]") {
     file << header << "\n";
     std::cout << header << std::endl;
 
-    auto write_result = [](std::ostream& out, const char* scheme, const char* dim, const Results& r) {
-        out << scheme << "," << dim << "," << r.norm1 << "," << r.norm2 << "," << r.ef << ","
-            << r.e_delta << "," << r.max_exact << "," << r.max_approx << "\n";
-    };
-
     // Для каждой схемы сравниваем 1D и 2D при одинаковом разбиении по x
     auto compare = [&]<auto L>(const char* scheme) {
         INFO("Scheme: " << scheme);
@@ -963,8 +969,8 @@ TEST_CASE("Buckley-Leverett 2D regular grid", "[bucklev2-fvm-regular]") {
 
         // Сохраняем обе серии для ParaView только при расчёте MINMOD
         constexpr bool save_series = L == Limiter::MINMOD;
-        const Results result1d = compute(worker1d, save_series ? "bucklev1_regular" : "");
-        const Results result2d = compute(worker2d, save_series ? "bucklev2_regular" : "");
+        const Results result1d = compute(worker1d, *data, tend, save_dt, save_series ? "bucklev1_regular" : "");
+        const Results result2d = compute(worker2d, *data, tend, save_dt, save_series ? "bucklev2_regular" : "");
 
         write_result(file, scheme, "1D", result1d);
         write_result(file, scheme, "2D", result2d);
@@ -991,6 +997,128 @@ TEST_CASE("Buckley-Leverett 2D regular grid", "[bucklev2-fvm-regular]") {
     compare.operator()<Limiter::MINMOD>("MINMOD");
     compare.operator()<Limiter::VANLEER>("VANLEER");
 
+    file.close();
+    REQUIRE(file.good());
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// T5. Треугольная сетка, § 3.10, пункт 5
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CASE("Buckley-Leverett 2D triangular grid", "[bucklev2-fvm-unstructured]") {
+    const double tend = 0.4;
+    const double dt = 0.002;
+    const double save_dt = 0.05;
+    auto data = std::make_shared<TestData1D>(0.5);
+
+    // Для первого расчёта используем готовую сетку из test_data
+    auto grid = UnstructuredGrid2D::vtk_read_p(test_directory_file("trigrid_500.vtk"), true);
+    REQUIRE(grid->n_cells() > 0);
+    double area = 0.0;
+    for (size_t i = 0; i < grid->n_cells(); ++i) {
+        area += grid->cell_volume(i);
+    }
+    CHECK(area == Approx(1.0).margin(1e-10));
+    std::cout << "N = " << grid->n_cells() << ", area = " << area << "\n";
+
+    std::ofstream file("bucklev2_unstructured.csv");
+    REQUIRE(file.is_open());
+    file << std::setprecision(15) << "scheme,dimension,L1,L2,ef,e_delta,c_exact,c_approx\n";
+
+    // Каждой схеме соответствует своя серия из девяти кадров
+    auto run = [&]<Limiter L>(const char* scheme, const char* stem) {
+        INFO("Scheme: " << scheme);
+        ConvergenceSolver<L> worker(grid, dt, data);
+        const Results r = compute(worker, *data, tend, save_dt, stem);
+        write_result(file, scheme, "2D", r);
+        write_result(std::cout, scheme, "2D", r);
+
+        CHECK(worker.current_time() == Approx(tend).margin(1e-9));
+        CHECK(r.norm1 >= 0.0);
+        CHECK(r.norm1 <= r.norm2 + 1e-12);
+        CHECK(r.ef >= 0.0);
+        CHECK(r.e_delta >= 0.0);
+        const double limit = L == Limiter::UPWIND ? 1.0 : 0.5;
+        CHECK(r.max_exact <= limit);
+        CHECK(r.max_approx <= limit);
+    };
+
+    run.operator()<Limiter::UPWIND>("UPWIND", "bucklev2_unstructured_upwind");
+    run.operator()<Limiter::MINMOD>("MINMOD", "bucklev2_unstructured_minmod");
+    run.operator()<Limiter::VANLEER>("VANLEER", "bucklev2_unstructured_vanleer");
+    file.close();
+    REQUIRE(file.good());
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// T5. Сеточная сходимость на треугольных сетках
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CASE("Buckley-Leverett triangular grid convergence", "[bucklev2-fvm-convergence]") {
+    const double tend = 0.4;
+    const double target = 0.05;
+    auto data = std::make_shared<TestData1D>(0.5);
+
+    // Числа в именах задают желаемое количество ячеек. В CSV пишем фактическое.
+    std::vector<std::shared_ptr<UnstructuredGrid2D>> grids;
+    double max_rate = 0.0;
+    for (int n: {100, 225, 400, 900, 1600, 2500, 4900}) {
+        auto grid = UnstructuredGrid2D::vtk_read_p(
+            test_directory_file("bucklev/trigrid_" + std::to_string(n) + ".vtk"), true);
+        REQUIRE(grid->n_cells() > 0);
+        grids.push_back(grid);
+
+        // При u = (1, 0) сумма исходящих расходов через грани треугольника
+        // равна длине его проекции на ось y. См. формулу для l_ii, § 3.10.
+        for (size_t i = 0; i < grid->n_cells(); ++i) {
+            double ymin = std::numeric_limits<double>::max();
+            double ymax = std::numeric_limits<double>::lowest();
+            for (size_t j: grid->tab_cell_point(i)) {
+                const double y = grid->point(j).y;
+                ymin = std::min(ymin, y);
+                ymax = std::max(ymax, y);
+            }
+            const double area = grid->cell_volume(i);
+            if (area <= 0.0) {
+                throw std::runtime_error("Invalid triangle area");
+            }
+            max_rate = std::max(max_rate, (ymax - ymin) / area);
+        }
+    }
+
+    // max f(s)/s = v_shock. Один шаг по времени для всех сеток и схем.
+    REQUIRE(max_rate > 0.0);
+    const double dt_max = target / (data->v_shock() * max_rate);
+    const size_t n_steps = static_cast<size_t>(std::ceil(tend / dt_max));
+    const double dt = tend / static_cast<double>(n_steps);
+    std::cout << "dt = " << dt << ", n_steps = " << n_steps << std::endl;
+
+    std::ofstream file("convergence_2d.csv");
+    REQUIRE(file.is_open());
+    file << std::setprecision(15) << "scheme,N,h,L1,L2,ef,e_delta,c_max,c_approx,dt\n";
+    for (const auto& grid: grids) {
+        const size_t n = grid->n_cells();
+        // На единичном квадрате h = корень из средней площади ячейки
+        const double h = 1.0 / std::sqrt(static_cast<double>(n));
+        auto run = [&]<Limiter L>(const char* scheme) {
+            INFO("Scheme: " << scheme << ", N = " << n);
+            ConvergenceSolver<L> worker(grid, dt, data);
+            // Для сходимости сохраняем только метрики, без кадров VTK
+            const Results r = compute(worker, *data, tend, 0.0, "");
+            CHECK(worker.current_time() == Approx(tend).margin(1e-9));
+            CHECK(r.max_exact <= target + 1e-10);
+            CHECK(r.norm1 >= 0.0);
+            CHECK(r.norm1 <= r.norm2 + 1e-12);
+            CHECK(r.ef >= 0.0);
+            CHECK(r.e_delta >= 0.0);
+            file << scheme << "," << n << "," << h << "," << r.norm1 << "," << r.norm2 << ","
+                 << r.ef << "," << r.e_delta << "," << r.max_exact << "," << r.max_approx << "," << dt << "\n";
+        };
+        run.operator()<Limiter::UPWIND>("UPWIND");
+        run.operator()<Limiter::MINMOD>("MINMOD");
+        run.operator()<Limiter::VANLEER>("VANLEER");
+        std::cout << "N = " << n << ", h = " << h << std::endl;
+    }
     file.close();
     REQUIRE(file.good());
 }
