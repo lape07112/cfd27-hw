@@ -886,10 +886,13 @@ TEST_CASE("Buckley-Leverett 2D regular grid", "[bucklev2-fvm-regular]") {
     auto compute = [&](auto& worker, const std::string& out_file) {
         Results result;
 
-        // Сохранение начального состояния при t = 0
-        VtkUtils::TimeSeriesWriter writer(out_file);
-        writer.set_time_step(save_dt);
-        worker.save_vtk(writer.add(0.0));
+        // Как в пункте 1, пустое имя отключает запись VTK
+        std::unique_ptr<VtkUtils::TimeSeriesWriter> writer;
+        if (!out_file.empty()) {
+            writer = std::make_unique<VtkUtils::TimeSeriesWriter>(out_file);
+            writer->set_time_step(save_dt);
+            worker.save_vtk(writer->add(0.0));
+        }
 
         // Временной цикл
         while (worker.current_time() < tend - 1e-9) {
@@ -906,8 +909,10 @@ TEST_CASE("Buckley-Leverett 2D regular grid", "[bucklev2-fvm-regular]") {
             worker.step();
 
             // Сохранение решения через заданный интервал времени
-            if (auto fn = writer.add(worker.current_time()); !fn.empty()) {
-                worker.save_vtk(fn);
+            if (writer) {
+                if (auto fn = writer->add(worker.current_time()); !fn.empty()) {
+                    worker.save_vtk(fn);
+                }
             }
         }
 
@@ -930,10 +935,6 @@ TEST_CASE("Buckley-Leverett 2D regular grid", "[bucklev2-fvm-regular]") {
     // Создание двумерной регулярной сетки
     auto grid2d = std::make_shared<RegularGrid2D>(0, 1, 0, 1, nx, ny);
 
-    // Создание решателей с ограничителем MINMOD
-    ConvergenceSolver<Limiter::MINMOD> worker1d(grid1d, dt, data);
-    ConvergenceSolver<Limiter::MINMOD> worker2d(grid2d, dt, data);
-
     // Проверка количества ячеек
     CHECK(grid1d->n_cells() == nx);
     CHECK(grid2d->n_cells() == nx * ny);
@@ -941,52 +942,55 @@ TEST_CASE("Buckley-Leverett 2D regular grid", "[bucklev2-fvm-regular]") {
     // Сравнение размеров квадратной и одномерной ячеек
     CHECK(std::sqrt(grid2d->cell_volume(0)) == Approx(grid1d->cell_volume(0)).margin(1e-12));
 
-    // T4. Одномерный и двумерный расчёты
-    Results result1d = compute(worker1d, "bucklev1_regular");
-    Results result2d = compute(worker2d, "bucklev2_regular");
-
-    // T4. Сохранение результатов расчётов в CSV
+    // T4. Одна строка на каждую схему и размерность
     std::ofstream file("bucklev2_regular.csv");
     REQUIRE(file.is_open());
-
-    // Точность записи численных значений
     file << std::setprecision(15);
+    const char* header = "scheme,dimension,L1,L2,ef,e_delta,c_exact,c_approx";
+    file << header << "\n";
+    std::cout << header << std::endl;
 
-    // Заголовок таблицы
-    file << "Metric,1D,2D\n";
+    auto write_result = [](std::ostream& out, const char* scheme, const char* dim, const Results& r) {
+        out << scheme << "," << dim << "," << r.norm1 << "," << r.norm2 << "," << r.ef << ","
+            << r.e_delta << "," << r.max_exact << "," << r.max_approx << "\n";
+    };
 
-    // Запись результатов расчётов
-    file << "L1," << result1d.norm1 << "," << result2d.norm1 << "\n";
-    file << "L2," << result1d.norm2 << "," << result2d.norm2 << "\n";
-    file << "ef," << result1d.ef << "," << result2d.ef << "\n";
-    file << "e_delta," << result1d.e_delta << "," << result2d.e_delta << "\n";
-    file << "c_exact," << result1d.max_exact << "," << result2d.max_exact << "\n";
-    file << "c_approx," << result1d.max_approx << "," << result2d.max_approx << "\n";
+    // Для каждой схемы сравниваем 1D и 2D при одинаковом разбиении по x
+    auto compare = [&]<auto L>(const char* scheme) {
+        INFO("Scheme: " << scheme);
+        ConvergenceSolver<L> worker1d(grid1d, dt, data);
+        ConvergenceSolver<L> worker2d(grid2d, dt, data);
+
+        // Сохраняем обе серии для ParaView только при расчёте MINMOD
+        constexpr bool save_series = L == Limiter::MINMOD;
+        const Results result1d = compute(worker1d, save_series ? "bucklev1_regular" : "");
+        const Results result2d = compute(worker2d, save_series ? "bucklev2_regular" : "");
+
+        write_result(file, scheme, "1D", result1d);
+        write_result(file, scheme, "2D", result2d);
+        write_result(std::cout, scheme, "1D", result1d);
+        write_result(std::cout, scheme, "2D", result2d);
+
+        // T4. Сравнение результатов одномерного и двумерного расчётов
+        // § 3.10, стр. 106, пункт 4
+
+        // Сравнение норм отклонения
+        CHECK(result1d.norm1 == Approx(result2d.norm1).margin(1e-10));
+        CHECK(result1d.norm2 == Approx(result2d.norm2).margin(1e-10));
+
+        // Сравнение характеристик фронта
+        CHECK(result1d.ef == Approx(result2d.ef).margin(1e-10));
+        CHECK(result1d.e_delta == Approx(result2d.e_delta).margin(1e-10));
+
+        // Сравнение максимальных чисел Куранта
+        CHECK(result1d.max_exact == Approx(result2d.max_exact).margin(1e-10));
+        CHECK(result1d.max_approx == Approx(result2d.max_approx).margin(1e-10));
+    };
+
+    compare.operator()<Limiter::UPWIND>("UPWIND");
+    compare.operator()<Limiter::MINMOD>("MINMOD");
+    compare.operator()<Limiter::VANLEER>("VANLEER");
 
     file.close();
-
-    // Вывод результатов расчётов
-    std::cout << "Metric 1D 2D" << std::endl;
-
-    std::cout << "L1 " << result1d.norm1 << " " << result2d.norm1 << std::endl;
-    std::cout << "L2 " << result1d.norm2 << " " << result2d.norm2 << std::endl;
-    std::cout << "ef " << result1d.ef << " " << result2d.ef << std::endl;
-    std::cout << "e_delta " << result1d.e_delta << " " << result2d.e_delta << std::endl;
-    std::cout << "c_exact " << result1d.max_exact << " " << result2d.max_exact << std::endl;
-    std::cout << "c_approx " << result1d.max_approx << " " << result2d.max_approx << std::endl;
-
-    // T4. Сравнение результатов одномерного и двумерного расчётов
-    // § 3.10, стр. 106, пункт 4
-
-    // Сравнение норм отклонения
-    CHECK(result1d.norm1 == Approx(result2d.norm1).margin(1e-10));
-    CHECK(result1d.norm2 == Approx(result2d.norm2).margin(1e-10));
-
-    // Сравнение характеристик фронта
-    CHECK(result1d.ef == Approx(result2d.ef).margin(1e-10));
-    CHECK(result1d.e_delta == Approx(result2d.e_delta).margin(1e-10));
-
-    // Сравнение максимальных чисел Куранта
-    CHECK(result1d.max_exact == Approx(result2d.max_exact).margin(1e-10));
-    CHECK(result1d.max_approx == Approx(result2d.max_approx).margin(1e-10));
+    REQUIRE(file.good());
 }
