@@ -369,7 +369,16 @@ double CourantSolver<L>::compute_courant_approx() const {
         // s - водонасыщенность (в ячейке)
         double s = this->s_[icell];
 
-        double h = this->grid_->cell_volume(icell);
+        // T4. Определение линейного размера ячейки
+        // § 2.7.5, стр. 83, формула (2.85)
+        double vol = this->grid_->cell_volume(icell);
+        double h;
+
+        if (this->grid_->dim() == 1) {
+            h = vol;
+        } else {
+            h = std::sqrt(vol);
+        }
 
         // точка центра ячейки
         Point p = this->grid_->cell_center(icell);
@@ -843,4 +852,141 @@ TEST_CASE("Buckley-Leverett grid convergence", "[bucklev1-fvm-convergence]") {
             compute(worker, "VANLEER", n_cells);
         }
     }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// T4. Сравнение одномерного и двумерного решений на регулярной сетке
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CASE("Buckley-Leverett 2D regular grid", "[bucklev2-fvm-regular]") {
+    std::cout << std::endl << "--- cfd_test [bucklev2-fvm-regular] --- " << std::endl;
+
+    // Параметры расчёта
+    const double tend = 0.4;
+    const size_t nx = 50;
+    const size_t ny = 50;
+    const double m = 0.5;
+    const double dt = 2e-3;
+    const double save_dt = 0.05;
+
+    // T4. Результаты расчёта
+    struct Results {
+        double norm1 = 0.0;
+        double norm2 = 0.0;
+        double ef = 0.0;
+        double e_delta = 0.0;
+        double max_exact = 0.0;
+        double max_approx = 0.0;
+    };
+
+    // Задание условий задачи
+    auto data = std::make_shared<TestData1D>(m);
+
+    // T4. Общая процедура расчёта для 1D и 2D
+    auto compute = [&](auto& worker, const std::string& out_file) {
+        Results result;
+
+        // Сохранение начального состояния при t = 0
+        VtkUtils::TimeSeriesWriter writer(out_file);
+        writer.set_time_step(save_dt);
+        worker.save_vtk(writer.add(0.0));
+
+        // Временной цикл
+        while (worker.current_time() < tend - 1e-9) {
+
+            // Глобальные числа Куранта на текущем временном слое
+            double c_exact = worker.compute_courant_exact();
+            double c_approx = worker.compute_courant_approx();
+
+            // Максимальные числа Куранта за время расчёта
+            result.max_exact = std::max(result.max_exact, c_exact);
+            result.max_approx = std::max(result.max_approx, c_approx);
+
+            // Переход на следующий временной слой
+            worker.step();
+
+            // Сохранение решения через заданный интервал времени
+            if (auto fn = writer.add(worker.current_time()); !fn.empty()) {
+                worker.save_vtk(fn);
+            }
+        }
+
+        // Вычисление норм отклонения
+        result.norm1 = worker.compute_norm1();
+        result.norm2 = worker.compute_norm2();
+
+        // Ошибка положения и ширина размазывания фронта
+        auto [ef, e_delta] = worker.compute_front_errors(*data);
+
+        result.ef = ef;
+        result.e_delta = e_delta;
+
+        return result;
+    };
+
+    // Создание одномерной сетки
+    auto grid1d = std::make_shared<Grid1D>(0, 1, nx);
+
+    // Создание двумерной регулярной сетки
+    auto grid2d = std::make_shared<RegularGrid2D>(0, 1, 0, 1, nx, ny);
+
+    // Создание решателей с ограничителем MINMOD
+    ConvergenceSolver<Limiter::MINMOD> worker1d(grid1d, dt, data);
+    ConvergenceSolver<Limiter::MINMOD> worker2d(grid2d, dt, data);
+
+    // Проверка количества ячеек
+    CHECK(grid1d->n_cells() == nx);
+    CHECK(grid2d->n_cells() == nx * ny);
+
+    // Сравнение размеров квадратной и одномерной ячеек
+    CHECK(std::sqrt(grid2d->cell_volume(0)) == Approx(grid1d->cell_volume(0)).margin(1e-12));
+
+    // T4. Одномерный и двумерный расчёты
+    Results result1d = compute(worker1d, "bucklev1_regular");
+    Results result2d = compute(worker2d, "bucklev2_regular");
+
+    // T4. Сохранение результатов расчётов в CSV
+    std::ofstream file("bucklev2_regular.csv");
+    REQUIRE(file.is_open());
+
+    // Точность записи численных значений
+    file << std::setprecision(15);
+
+    // Заголовок таблицы
+    file << "Metric,1D,2D\n";
+
+    // Запись результатов расчётов
+    file << "L1," << result1d.norm1 << "," << result2d.norm1 << "\n";
+    file << "L2," << result1d.norm2 << "," << result2d.norm2 << "\n";
+    file << "ef," << result1d.ef << "," << result2d.ef << "\n";
+    file << "e_delta," << result1d.e_delta << "," << result2d.e_delta << "\n";
+    file << "c_exact," << result1d.max_exact << "," << result2d.max_exact << "\n";
+    file << "c_approx," << result1d.max_approx << "," << result2d.max_approx << "\n";
+
+    file.close();
+
+    // Вывод результатов расчётов
+    std::cout << "Metric 1D 2D" << std::endl;
+
+    std::cout << "L1 " << result1d.norm1 << " " << result2d.norm1 << std::endl;
+    std::cout << "L2 " << result1d.norm2 << " " << result2d.norm2 << std::endl;
+    std::cout << "ef " << result1d.ef << " " << result2d.ef << std::endl;
+    std::cout << "e_delta " << result1d.e_delta << " " << result2d.e_delta << std::endl;
+    std::cout << "c_exact " << result1d.max_exact << " " << result2d.max_exact << std::endl;
+    std::cout << "c_approx " << result1d.max_approx << " " << result2d.max_approx << std::endl;
+
+    // T4. Сравнение результатов одномерного и двумерного расчётов
+    // § 3.10, стр. 106, пункт 4
+
+    // Сравнение норм отклонения
+    CHECK(result1d.norm1 == Approx(result2d.norm1).margin(1e-10));
+    CHECK(result1d.norm2 == Approx(result2d.norm2).margin(1e-10));
+
+    // Сравнение характеристик фронта
+    CHECK(result1d.ef == Approx(result2d.ef).margin(1e-10));
+    CHECK(result1d.e_delta == Approx(result2d.e_delta).margin(1e-10));
+
+    // Сравнение максимальных чисел Куранта
+    CHECK(result1d.max_exact == Approx(result2d.max_exact).margin(1e-10));
+    CHECK(result1d.max_approx == Approx(result2d.max_approx).margin(1e-10));
 }
