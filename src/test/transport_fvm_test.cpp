@@ -1,5 +1,6 @@
 #include "cfd/fvm/fvm_extended_collocations.hpp"
 #include "cfd/fvm/fvm_gradient.hpp"
+#include "cfd/geom/point.hpp"
 #include "cfd/grid/grid1d.hpp"
 #include "cfd/grid/regular_grid2d.hpp"
 #include "cfd/grid/ring_grid.hpp"
@@ -12,6 +13,13 @@
 #include "cfd27_test.hpp"
 #include "utils/tvd_limiter.hpp"
 #include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <iomanip>
+#include <limits>
+#include <numbers>
+#include <stdexcept> //
+#include <vector>
 
 using namespace cfd;
 
@@ -23,7 +31,7 @@ public:
 
     virtual Vector velocity(Point p) const = 0;
     virtual double init_solution(Point x) const = 0;
-    double exact_solution(Point p, double t) const {
+    virtual double exact_solution(Point p, double t) const {
         return init_solution(p - t * velocity(p));
     }
 };
@@ -89,6 +97,32 @@ public:
         return std::sqrt(norm2 / full_vol);
     }
 
+    double compute_norm1() const {
+        double norm1 = 0.0;
+        double full_vol = 0.0;
+        for (size_t icell = 0; icell < grid_->n_cells(); ++icell) {
+            double diff = u_[icell] - test_data_->exact_solution(grid_->cell_center(icell), time_);
+            double vol = grid_->cell_volume(icell);
+            norm1 += vol * std::abs(diff);
+            full_vol += vol;
+        }
+        return norm1 / full_vol;
+    }
+
+    double compute_local_max(Point center, double radius) const {
+        double u_max = std::numeric_limits<double>::lowest();
+
+        for (size_t icell = 0; icell < grid_->n_cells(); ++icell) {
+            Point p = grid_->cell_center(icell);
+
+            if (vector_abs(p - center) < radius) {
+                u_max = std::max(u_max, u_[icell]);
+            }
+        }
+
+        return u_max;
+    }
+
 protected:
     std::shared_ptr<IGrid> grid_;
     const FvmExtendedCollocations ecol_;
@@ -106,38 +140,9 @@ protected:
         }
     }
 
-    virtual void impl_step() = 0;
-};
-
-////////////////////////////////////////////////////////////////////////////////
-// ExplicitSolver
-////////////////////////////////////////////////////////////////////////////////
-template<Limiter L>
-class ExplicitSolver : public BaseProblem {
-public:
-    ExplicitSolver(std::shared_ptr<IGrid> grid, double dt, std::shared_ptr<ITestData> data)
-        : BaseProblem(grid, dt, data) {}
-
-private:
-    virtual void impl_step() override {
-        // fluxes
-        std::vector<double> fluxes = compute_face_fluxes(u_);
-
-        // solve
-        for (size_t iface = 0; iface < grid_->n_faces(); ++iface) {
-            auto [cell_left, cell_right] = grid_->tab_face_cell(iface);
-            double f = fluxes[iface] * grid_->face_area(iface);
-            if (cell_left != INVALID_INDEX) {
-                u_[cell_left] -= dt_ / grid_->cell_volume(cell_left) * f;
-            }
-            if (cell_right != INVALID_INDEX) {
-                u_[cell_right] += dt_ / grid_->cell_volume(cell_right) * f;
-            }
-        }
-        update_bc();
-    }
-
+    template<Limiter L>
     std::vector<double> compute_face_fluxes(const std::vector<double>& u) const {
+
         std::vector<Vector> grad = grad_computer_->compute(u);
 
         std::vector<double> fluxes(grid_->n_faces(), 0.0);
@@ -162,6 +167,250 @@ private:
         }
         return fluxes;
     }
+
+    virtual void impl_step() = 0;
+};
+
+////////////////////////////////////////////////////////////////////////////////
+// ExplicitSolver
+////////////////////////////////////////////////////////////////////////////////
+template<Limiter L>
+class ExplicitSolver : public BaseProblem {
+public:
+    ExplicitSolver(std::shared_ptr<IGrid> grid, double dt, std::shared_ptr<ITestData> data)
+        : BaseProblem(grid, dt, data) {}
+
+private:
+    virtual void impl_step() override {
+
+        std::vector<double> fluxes = compute_face_fluxes<L>(u_);
+
+        // solve
+        for (size_t iface = 0; iface < grid_->n_faces(); ++iface) {
+            auto [cell_left, cell_right] = grid_->tab_face_cell(iface);
+            double f = fluxes[iface] * grid_->face_area(iface);
+            if (cell_left != INVALID_INDEX) {
+                u_[cell_left] -= dt_ / grid_->cell_volume(cell_left) * f;
+            }
+            if (cell_right != INVALID_INDEX) {
+                u_[cell_right] += dt_ / grid_->cell_volume(cell_right) * f;
+            }
+        }
+        update_bc();
+    }
+};
+
+////////////////////////////////////////////////////////////////////////////////
+// ThetaScheme_UpwindPreconditioner
+////////////////////////////////////////////////////////////////////////////////
+template<Limiter L>
+class ThetaScheme_UpwindPreconditioner : public BaseProblem {
+    constexpr static double ITERATION_EPS = 1e-6;
+    constexpr static size_t SOLVER_MAX_ITER = 100;
+    constexpr static double SOLVER_EPS = 1e-8;
+    constexpr static size_t MAX_ITER = 100;
+
+public:
+    ThetaScheme_UpwindPreconditioner(std::shared_ptr<IGrid> grid, double dt, double theta,
+                                     std::shared_ptr<ITestData> test_data)
+        : BaseProblem(grid, dt, test_data),
+          theta_(theta),
+          E_(init_build_e()),
+          L_(init_build_l()),
+          B_(init_build_b()) {}
+
+private:
+    const double theta_;
+    const LodMatrix E_;
+    const LodMatrix L_;
+    const LodMatrix B_;
+
+    void impl_step() override {
+        // right side
+        std::vector<double> rhs = build_rhs(u_);
+
+        // update boundary values
+        update_bc();
+
+        // upwind preconditioner
+        const auto b_csr = B_.to_csr();
+
+        double r;
+
+        for (size_t iter = 0; iter <= MAX_ITER; ++iter) {
+            // residual and exit condition
+            std::vector<double> residual = compute_residual(rhs, u_);
+
+            r = compute_residual_norm2(residual);
+
+            if (r < ITERATION_EPS) {
+                return;
+            }
+
+            if (iter == MAX_ITER) {
+                break;
+            }
+
+            // current iteration solution
+            std::vector<double> delta(u_.size(), 0.0);
+
+            AmgcMatrixSolver::solve_slae(b_csr, residual, delta, SOLVER_MAX_ITER, SOLVER_EPS);
+
+            // correction
+            for (size_t icell = 0; icell < grid_->n_cells(); ++icell) {
+                u_[icell] += delta[icell];
+            }
+        }
+
+        throw std::runtime_error("Max iteration reached with r = " + std::to_string(r));
+    }
+
+    LodMatrix init_build_e() const {
+        LodMatrix ret(ecol_.size());
+
+        // Internal collocations
+        for (size_t icell = 0; icell < grid_->n_cells(); ++icell) {
+            ret.set_value(icell, icell, grid_->cell_volume(icell));
+        }
+
+        // Boundary collocations
+        for (size_t iface: grid_->boundary_faces()) {
+            size_t icol = ecol_.boundary_colloc(iface);
+            ret.set_value(icol, icol, 1.0);
+        }
+
+        return ret;
+    }
+
+    LodMatrix init_build_l() const {
+        LodMatrix ret(ecol_.size());
+
+        for (size_t iface = 0; iface < grid_->n_faces(); ++iface) {
+            auto [left, right] = ecol_.tab_face_colloc(iface);
+            double un = un_[iface];
+
+            // Upwind direction
+            if (un < 0) {
+                std::swap(left, right);
+                un = -un;
+            }
+
+            double v = un * grid_->face_area(iface);
+
+            // Outgoing flux
+            if (ecol_.is_internal_colloc(left)) {
+                ret.add_value(left, left, -v);
+            }
+
+            // Incoming flux
+            if (ecol_.is_internal_colloc(right)) {
+                ret.add_value(right, left, v);
+            }
+        }
+
+        return ret;
+    }
+
+    LodMatrix init_build_b() const {
+        auto ret = LodMatrix::sum(1.0, -dt_ * theta_, E_, L_);
+
+        // bc
+        for (size_t iface: grid_->boundary_faces()) {
+            size_t icol = ecol_.boundary_colloc(iface);
+            ret.set_unit_row(icol);
+        }
+
+        return ret;
+    }
+
+    std::vector<double> compute_ku(const std::vector<double>& u) const {
+
+        std::vector<double> ret(ecol_.size(), 0.0);
+
+        // TVD fluxes
+        std::vector<double> fluxes = compute_face_fluxes<L>(u);
+
+        // Face loop
+        for (size_t iface = 0; iface < grid_->n_faces(); ++iface) {
+            auto [cell_left, cell_right] = grid_->tab_face_cell(iface);
+
+            double f = fluxes[iface] * grid_->face_area(iface);
+
+            if (cell_left != INVALID_INDEX) {
+                ret[cell_left] -= f;
+            }
+
+            if (cell_right != INVALID_INDEX) {
+                ret[cell_right] += f;
+            }
+        }
+
+        return ret;
+    }
+
+    std::vector<double> build_rhs(const std::vector<double>& u_old) const {
+
+        // E * u_old
+        std::vector<double> ret = E_.mult_vec(u_old);
+
+        // K(u_old) * u_old
+        std::vector<double> ku = compute_ku(u_old);
+
+        // Right side
+        for (size_t icell = 0; icell < grid_->n_cells(); ++icell) {
+            ret[icell] += dt_ * (1.0 - theta_) * ku[icell];
+        }
+
+        // bc
+        for (size_t iface: grid_->boundary_faces()) {
+            size_t icol = ecol_.boundary_colloc(iface);
+
+            ret[icol] = test_data_->exact_solution(grid_->face_center(iface), time_);
+        }
+
+        return ret;
+    }
+
+    std::vector<double> compute_residual(const std::vector<double>& rhs, const std::vector<double>& u) const {
+
+        // E * u
+        std::vector<double> eu = E_.mult_vec(u);
+
+        // K(u) * u
+        std::vector<double> ku = compute_ku(u);
+
+        // Residual
+        std::vector<double> ret(ecol_.size(), 0.0);
+
+        for (size_t icell = 0; icell < grid_->n_cells(); ++icell) {
+            ret[icell] = rhs[icell] - eu[icell] + dt_ * theta_ * ku[icell];
+        }
+
+        // bc
+        for (size_t iface: grid_->boundary_faces()) {
+            size_t icol = ecol_.boundary_colloc(iface);
+            ret[icol] = rhs[icol] - u[icol];
+        }
+
+        return ret;
+    }
+
+    double compute_residual_norm2(const std::vector<double>& residual) const {
+
+        double norm2 = 0.0;
+        double full_vol = 0.0;
+
+        for (size_t icell = 0; icell < grid_->n_cells(); ++icell) {
+            double vol = grid_->cell_volume(icell);
+
+            double r = residual[icell] / vol;
+
+            norm2 += vol * pow2(r);
+            full_vol += vol;
+        }
+
+        return std::sqrt(norm2 / full_vol);
+    }
 };
 
 /////////////////////////////////////////////////////////
@@ -180,6 +429,48 @@ public:
 };
 
 } // namespace
+
+////////////////////////////////////////////////////////////////////////////////
+// RotationData
+////////////////////////////////////////////////////////////////////////////////
+class RotationData : public ITestData {
+    static constexpr double R0 = 0.15;
+
+    const Point center_{0.5, 0.5};
+    const Point cone_center_{0.5, 0.25};
+    const Point cylinder_center_{0.5, 0.75};
+
+public:
+    Point cone_center(double t) const {
+        return rotate(cone_center_, std::numbers::pi * t, center_);
+    }
+    Vector velocity(Point p) const override {
+        return {-std::numbers::pi * (p.y - center_.y), std::numbers::pi * (p.x - center_.x), 0};
+    }
+
+    double init_solution(Point p) const override {
+        // Cone
+        double r = vector_abs(p - cone_center_) / R0;
+        if (r < 1.0) {
+            return 1.0 - r;
+        }
+
+        // Slotted cylinder
+        r = vector_abs(p - cylinder_center_) / R0;
+        if (r < 1.0) {
+            if (std::abs(p.x - cylinder_center_.x) >= 0.025 || p.y >= 0.85) {
+                return 1.0;
+            }
+        }
+
+        return 0.0;
+    }
+
+    double exact_solution(Point p, double t) const override {
+        Point p0 = rotate(p, -std::numbers::pi * t, center_);
+        return init_solution(p0);
+    }
+}; // namespace
 
 TEST_CASE("Transport 1D FVM solver", "[transport1-fvm-explicit]") {
     std::cout << std::endl << "--- cfd_test [transport1-fvm-explicit] --- " << std::endl;
@@ -213,5 +504,278 @@ TEST_CASE("Transport 1D FVM solver", "[transport1-fvm-explicit]") {
         double norm2 = worker.compute_norm2();
         std::cout << "norm2 = " << norm2 << std::endl;
         CHECK(norm2 == Approx(0.0339889995).margin(1e-6));
+    }
+}
+
+TEST_CASE("Transport 1D FVM theta solver", "[transport1-fvm-theta]") {
+
+    std::cout << std::endl << "--- cfd_test [transport1-fvm-theta] --- " << std::endl;
+
+    // Parameters
+    const double tend = 0.4;
+    const double dt = 2e-3;
+    const double save_dt = 0.05;
+    const size_t n_cells = 50;
+
+    auto compute = [&](BaseProblem& worker, const std::string& out_file) {
+        std::unique_ptr<VtkUtils::TimeSeriesWriter> writer;
+
+        if (!out_file.empty()) {
+            writer = std::make_unique<VtkUtils::TimeSeriesWriter>(out_file);
+
+            writer->set_time_step(save_dt);
+            worker.save_vtk(writer->add(0.0));
+        }
+
+        while (worker.current_time() < tend - 1e-9) {
+            worker.step();
+
+            if (writer) {
+                if (auto fn = writer->add(worker.current_time()); !fn.empty()) {
+                    worker.save_vtk(fn);
+                }
+            }
+        }
+    };
+
+    auto data = std::make_shared<GaussData>();
+    auto grid = std::make_shared<Grid1D>(0, 1, n_cells);
+
+    // EXPLICIT + MINMOD
+    {
+        const double theta = 0.0;
+
+        ThetaScheme_UpwindPreconditioner<Limiter::MINMOD> worker(grid, dt, theta, data);
+
+        compute(worker, "transport1_theta_explicit_minmod");
+
+        double norm1 = worker.compute_norm1();
+        double norm2 = worker.compute_norm2();
+
+        std::cout << "Explicit/Minmod, theta = " << theta << ", norm1 = " << norm1 << ", norm2 = " << norm2
+                  << std::endl;
+
+        CHECK(norm1 == Approx(0.0162563).margin(1e-6));
+        CHECK(norm2 == Approx(0.0339889995).margin(1e-6));
+    }
+
+    // IMPLICIT + UPWIND
+    {
+        const double theta = 1.0;
+
+        ThetaScheme_UpwindPreconditioner<Limiter::UPWIND> worker(grid, dt, theta, data);
+
+        compute(worker, "transport1_implicit_upwind");
+
+        double norm1 = worker.compute_norm1();
+        double norm2 = worker.compute_norm2();
+
+        std::cout << "Implicit/Upwind, theta = " << theta << ", norm1 = " << norm1 << ", norm2 = " << norm2
+                  << std::endl;
+
+        CHECK(norm1 == Approx(0.0785572).margin(1e-6));
+        CHECK(norm2 == Approx(0.1262855614).margin(1e-6));
+    }
+    // CRANK-NICOLSON + MINMOD
+    {
+        const double theta = 0.5;
+
+        ThetaScheme_UpwindPreconditioner<Limiter::MINMOD> worker(grid, dt, theta, data);
+
+        compute(worker, "transport1_cn_minmod");
+
+        double norm1 = worker.compute_norm1();
+        double norm2 = worker.compute_norm2();
+
+        std::cout << "Crank-Nicolson/Minmod, theta = " << theta << ", norm1 = " << norm1 << ", norm2 = " << norm2
+                  << std::endl;
+
+        CHECK(norm1 == Approx(0.0221053).margin(1e-6));
+        CHECK(norm2 == Approx(0.0426223712).margin(1e-6));
+    }
+}
+
+TEST_CASE("Transport 1D FVM convergence", "[transport1-fvm-convergence]") {
+
+    std::cout << std::endl << "--- cfd_test [transport1-fvm-convergence] --- " << std::endl;
+
+    // Parameters
+    const double tend = 0.4;
+    const double dt = 1e-4;
+
+    const std::vector<size_t> n_cells_list = {10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000};
+
+    auto data = std::make_shared<GaussData>();
+    // Output file
+    std::ofstream fout("/app/results/task_3_9/point 3/transport1_fvm_convergence.csv");
+
+    REQUIRE(fout.is_open());
+
+    fout << std::setprecision(15);
+    fout << "scheme,N,h,Co,norm1,norm2" << std::endl;
+
+    auto compute = [&](BaseProblem& worker, const std::string& name, size_t n_cells) {
+        while (worker.current_time() < tend - 1e-9) {
+            worker.step();
+        }
+
+        double norm1 = worker.compute_norm1();
+        double norm2 = worker.compute_norm2();
+        double h = 1.0 / static_cast<double>(n_cells);
+        double co = dt / h;
+        fout << name << "," << n_cells << "," << h << "," << co << "," << norm1 << "," << norm2 << std::endl;
+
+        std::cout << name << ", N = " << n_cells << ", norm1 = " << norm1 << ", norm2 = " << norm2 << std::endl;
+
+        CHECK(std::isfinite(norm1));
+        CHECK(std::isfinite(norm2));
+        CHECK(norm1 >= 0.0);
+        CHECK(norm1 <= norm2);
+    };
+
+    // Grid convergence
+    for (size_t n_cells: n_cells_list) {
+
+        auto grid = std::make_shared<Grid1D>(0, 1, n_cells);
+
+        // EXPLICIT + UPWIND
+        {
+            ExplicitSolver<Limiter::UPWIND> worker(grid, dt, data);
+
+            compute(worker, "Explicit/Upwind", n_cells);
+        }
+
+        // EXPLICIT + MINMOD
+        {
+            ExplicitSolver<Limiter::MINMOD> worker(grid, dt, data);
+
+            compute(worker, "Explicit/Minmod", n_cells);
+        }
+
+        // EXPLICIT + SUPERBEE
+        {
+            ExplicitSolver<Limiter::SUPERBEE> worker(grid, dt, data);
+
+            compute(worker, "Explicit/Superbee", n_cells);
+        }
+
+        // CRANK-NICOLSON + CENTRAL
+        {
+            const double theta = 0.5;
+
+            ThetaScheme_UpwindPreconditioner<Limiter::CENTRAL> worker(grid, dt, theta, data);
+
+            compute(worker, "Crank-Nicolson/Central", n_cells);
+        }
+
+        // CRANK-NICOLSON + MINMOD
+        {
+            const double theta = 0.5;
+
+            ThetaScheme_UpwindPreconditioner<Limiter::MINMOD> worker(grid, dt, theta, data);
+
+            compute(worker, "Crank-Nicolson/Minmod", n_cells);
+        }
+    }
+}
+
+TEST_CASE("Transport 2D FVM solver", "[transport2-fvm]") {
+    std::cout << std::endl << "--- cfd_test [transport2-fvm] --- " << std::endl;
+
+    // Parameters
+    const size_t n_cells = 80;
+    const double dt = 1e-3;
+    const double tend = 2.0;
+    const double save_dt = 0.05;
+    const double r_eps = 0.1;
+    const double theta = 0.5;
+
+    auto grid = std::make_shared<RegularGrid2D>(0, 1, 0, 1, n_cells, n_cells);
+    auto data = std::make_shared<RotationData>();
+
+    // Output file
+    std::ofstream fout("/app/results/task_3_9/point 4/transport2_fvm.csv");
+    REQUIRE(fout.is_open());
+
+    fout << std::setprecision(15);
+    fout << "scheme,t,norm1,norm2,e_max" << std::endl;
+
+    auto compute = [&](BaseProblem& worker, const std::string& name, const std::string& out_file) {
+        std::cout << std::endl << name << std::endl;
+
+        VtkUtils::TimeSeriesWriter writer(out_file);
+        writer.set_time_step(save_dt);
+
+        CHECK(worker.compute_norm1() == Approx(0.0).margin(1e-12));
+        CHECK(worker.compute_norm2() == Approx(0.0).margin(1e-12));
+
+        // Save solution and errors
+        auto save = [&]() {
+            double t = worker.current_time();
+
+            if (auto fn = writer.add(t); !fn.empty()) {
+                worker.save_vtk(fn);
+
+                double norm1 = worker.compute_norm1();
+                double norm2 = worker.compute_norm2();
+
+                Point center = data->cone_center(t);
+                double u_max = worker.compute_local_max(center, r_eps);
+                double e_max = 1.0 - u_max;
+
+                fout << name << "," << t << "," << norm1 << "," << norm2 << "," << e_max << std::endl;
+
+                std::cout << "t = " << t << ", norm1 = " << norm1 << ", norm2 = " << norm2 << ", e_max = " << e_max
+                          << std::endl;
+
+                CHECK(std::isfinite(norm1));
+                CHECK(std::isfinite(norm2));
+                CHECK(std::isfinite(e_max));
+            }
+        };
+
+        // Initial solution
+        save();
+
+        // Time integration
+        while (worker.current_time() < tend - 1e-9) {
+            worker.step();
+            save();
+        }
+    };
+
+    // EXPLICIT + UPWIND
+    {
+        ExplicitSolver<Limiter::UPWIND> worker(grid, dt, data);
+
+        compute(worker, "Explicit/Upwind", "transport2_explicit_upwind");
+    }
+
+    // EXPLICIT + MINMOD
+    {
+        ExplicitSolver<Limiter::MINMOD> worker(grid, dt, data);
+
+        compute(worker, "Explicit/Minmod", "transport2_explicit_minmod");
+    }
+
+    // EXPLICIT + SUPERBEE
+    {
+        ExplicitSolver<Limiter::SUPERBEE> worker(grid, dt, data);
+
+        compute(worker, "Explicit/Superbee", "transport2_explicit_superbee");
+    }
+
+    // CRANK-NICOLSON + CENTRAL
+    {
+        ThetaScheme_UpwindPreconditioner<Limiter::CENTRAL> worker(grid, dt, theta, data);
+
+        compute(worker, "Crank-Nicolson/Central", "transport2_cn_central");
+    }
+
+    // CRANK-NICOLSON + MINMOD
+    {
+        ThetaScheme_UpwindPreconditioner<Limiter::MINMOD> worker(grid, dt, theta, data);
+
+        compute(worker, "Crank-Nicolson/Minmod", "transport2_crank_nicolson_minmod");
     }
 }
